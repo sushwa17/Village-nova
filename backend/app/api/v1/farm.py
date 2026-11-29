@@ -8,7 +8,9 @@ import uuid
 
 from app.core.database import get_db
 from app.core.security import get_current_user, AuthenticatedResident
+from app.api.v1.resident import _DEMO_PROFILES
 from app.models.farm import Farm, Crop, CropActivity, CropObservation, FarmExpense
+from app.models.task import Task
 from app.schemas.farm import (
     MyFarmOut,
     CropDetailOut,
@@ -24,10 +26,22 @@ from app.schemas.farm import (
     LeafDoctorDiagnosisOut,
 )
 from app.schemas.common import APIResponse
+from app.services.cache import semantic_cache
+from app.services.golden_path import golden_path_service
 from app.services.lifecycle import calculate_crop_lifecycle
 from app.services.leaf_doctor import diagnose_leaf_observation
 
 router = APIRouter(prefix="/farm", tags=["Farm & Crop Lifecycle"])
+
+
+def _demo_crop_name(user_id: str) -> str:
+    profile = _DEMO_PROFILES.get(user_id)
+    return profile.get("crop_name", "Soybean") if profile else "Soybean"
+
+
+def _demo_resident_name(user_id: str) -> str:
+    profile = _DEMO_PROFILES.get(user_id)
+    return profile.get("full_name", "Ravi") if profile else "Ravi"
 
 
 def _calculate_stages(crop_name: str, days_elapsed: int) -> tuple[str, int, List[CropStageStep]]:
@@ -63,64 +77,44 @@ async def get_my_farm(
         except Exception:
             farm = None
 
-    now = datetime.now(timezone.utc)
-
     if not farm:
-        # Fallback simulated farm (Day 42 Vegetative Stage)
+        # Fallback synchronized with Week 14 Golden Path Ledger (Day 42 Vegetative Stage)
+        crop_name = _demo_crop_name(current_user.user_id)
+        resident_name = _demo_resident_name(current_user.user_id)
         sow_date = date.today() - timedelta(days=42)
-        current_stage, pct, stages = _calculate_stages("Soybean", 42)
+        current_stage, pct, stages = _calculate_stages(crop_name, 42)
         demo_crop = CropDetailOut(
             id=uuid.UUID("11111111-1111-1111-1111-111111111111"),
-            crop_name="Soybean",
-            variety="JS 335 (High Oil Yield)",
+            crop_name=crop_name,
+            variety="JS 335 (High Oil Yield)" if crop_name.lower() == "soybean" else "Certified Hybrid",
             sowing_date=sow_date,
             days_since_sowing=42,
             current_stage=current_stage,
             stage_progress_pct=pct,
-            farming_goal="Maximize Soybean grain yield with timely pest prevention",
+            farming_goal=f"Maximize {crop_name} grain yield with timely pest prevention",
             stages=stages,
         )
-        demo_activities = [
-            CropActivityOut(
-                id=uuid.UUID("22222222-2222-2222-2222-222222222221"),
-                activity_type="irrigation",
-                description="Borewell channel irrigation before sunny interval",
-                cost_incurred=0.0,
-                performed_at=now - timedelta(days=2),
-            ),
-            CropActivityOut(
-                id=uuid.UUID("22222222-2222-2222-2222-222222222222"),
-                activity_type="fertilizer",
-                description="Applied DAP (18-46-0) split basal dose",
-                cost_incurred=1450.0,
-                performed_at=now - timedelta(days=8),
-            ),
-        ]
-        demo_expenses = [
-            FarmExpenseOut(
-                id=uuid.UUID("33333333-3333-3333-3333-333333333331"),
-                category="fertilizer",
-                amount=1450.0,
-                expense_date=date.today() - timedelta(days=8),
-                notes="1 bag DAP from Vikarabad Agro Seva Kendra",
-            ),
-            FarmExpenseOut(
-                id=uuid.UUID("33333333-3333-3333-3333-333333333332"),
-                category="seeds",
-                amount=3200.0,
-                expense_date=sow_date,
-                notes="Certified JS-335 seeds (30 kg)",
-            ),
-        ]
+        demo_activities = golden_path_service.get_activities(
+            current_user.user_id,
+            crop_name=crop_name,
+        )
+        demo_expenses = golden_path_service.get_expenses(
+            current_user.user_id,
+            crop_name=crop_name,
+        )
+        total_expenses = golden_path_service.get_total_expenses(
+            current_user.user_id,
+            crop_name=crop_name,
+        )
         return APIResponse(
             data=MyFarmOut(
                 farm_id=uuid.UUID("44444444-4444-4444-4444-444444444444"),
-                farm_name="Ravi's Main Field",
+                farm_name=f"{resident_name}'s Main Field",
                 land_acres=2.5,
                 soil_type="Black Soil (నల్ల రేగడి)",
                 water_source="Borewell",
                 crop=demo_crop,
-                total_expenses=4650.0,
+                total_expenses=total_expenses,
                 recent_activities=demo_activities,
                 recent_expenses=demo_expenses,
                 weather_advisory="Rain expected today at 6:00 PM (14mm). Hold evening spray operations.",
@@ -267,34 +261,12 @@ async def get_farm_activities(
             pass
 
     if not activities:
-        # Fallback simulated activities
-        now = datetime.now(timezone.utc)
-        simulated = [
-            CropActivityOut(
-                id=uuid.UUID("22222222-2222-2222-2222-222222222221"),
-                activity_type="irrigation",
-                description="Borewell channel irrigation before sunny interval",
-                cost_incurred=0.0,
-                performed_at=now - timedelta(days=2),
-            ),
-            CropActivityOut(
-                id=uuid.UUID("22222222-2222-2222-2222-222222222222"),
-                activity_type="fertilizer",
-                description="Applied DAP (18-46-0) split basal dose",
-                cost_incurred=1450.0,
-                performed_at=now - timedelta(days=8),
-            ),
-            CropActivityOut(
-                id=uuid.UUID("22222222-2222-2222-2222-222222222223"),
-                activity_type="spray",
-                description="Neem oil spray (1500 ppm) for sucking pests prevention",
-                cost_incurred=350.0,
-                performed_at=now - timedelta(days=14),
-            ),
-        ]
-        if activity_type:
-            simulated = [a for a in simulated if a.activity_type == activity_type]
-        activities = simulated[:limit]
+        activities = golden_path_service.get_activities(
+            current_user.user_id,
+            activity_type=activity_type,
+            limit=limit,
+            crop_name=_demo_crop_name(current_user.user_id),
+        )
 
     return APIResponse(
         message="Farm activities retrieved successfully",
@@ -309,10 +281,13 @@ async def log_crop_activity(
     db: AsyncSession = Depends(get_db)
 ):
     """
-    Log a field operation (irrigation, fertilizer, spray, weeding, soil inspection).
+    Log a field operation (irrigation, fertilizer, spray, weeding, scouting, soil inspection),
+    auto-complete matching Today's Actions tasks, and refresh AI orchestrator progress context.
     """
     activity_id = uuid.uuid4()
     performed_at = payload.performed_at or datetime.now(timezone.utc)
+    crop_name = _demo_crop_name(current_user.user_id)
+    db_persisted = False
 
     if db:
         try:
@@ -331,9 +306,55 @@ async def log_crop_activity(
                     performed_at=performed_at,
                 )
                 db.add(new_act)
+
+                # Sync pending Today's Actions task completion in PostgreSQL
+                t_stmt = select(Task).where(
+                    Task.resident_id == user_uuid,
+                    Task.is_completed.is_(False),
+                )
+                t_res = await db.execute(t_stmt)
+                pending_tasks = t_res.scalars().all()
+                matched_task = None
+                if payload.task_id:
+                    matched_task = next((t for t in pending_tasks if str(t.id) == payload.task_id), None)
+                if not matched_task and pending_tasks:
+                    desc_low = (payload.description or "").lower()
+                    matched_task = next(
+                        (
+                            t
+                            for t in pending_tasks
+                            if payload.activity_type in t.title.lower()
+                            or ("moisture" in desc_low and "moisture" in t.title.lower())
+                            or ("leaf" in desc_low and "leaf" in t.title.lower())
+                            or ("leaves" in desc_low and "leaves" in t.title.lower())
+                        ),
+                        pending_tasks[0],
+                    )
+                if matched_task:
+                    matched_task.is_completed = True
+                    matched_task.completed_at = performed_at
+
                 await db.commit()
+                semantic_cache.clear()
+                db_persisted = True
         except Exception:
             pass
+
+    if not db_persisted:
+        sync_res = golden_path_service.record_activity(
+            user_id=current_user.user_id,
+            activity_type=payload.activity_type,
+            description=payload.description or f"Logged {payload.activity_type}",
+            cost_incurred=payload.cost_incurred,
+            performed_at=performed_at,
+            crop_name=crop_name,
+            action_hint=payload.task_id,
+            activity_id=activity_id,
+        )
+        return APIResponse(
+            message="Farm activity logged and progress synchronized",
+            data=sync_res["activity"],
+        )
 
     return APIResponse(
         message="Farm activity logged successfully",
@@ -358,6 +379,7 @@ async def log_farm_expense(
     """
     expense_id = uuid.uuid4()
     exp_date = payload.expense_date or date.today()
+    db_persisted = False
 
     if db:
         try:
@@ -377,8 +399,25 @@ async def log_farm_expense(
                 )
                 db.add(new_exp)
                 await db.commit()
+                semantic_cache.clear()
+                db_persisted = True
         except Exception:
             pass
+
+    if not db_persisted:
+        exp_out = golden_path_service.record_expense(
+            user_id=current_user.user_id,
+            category=payload.category,
+            amount=payload.amount,
+            expense_date=exp_date,
+            notes=payload.notes,
+            crop_name=_demo_crop_name(current_user.user_id),
+            expense_id=expense_id,
+        )
+        return APIResponse(
+            message="Farm expense logged successfully",
+            data=exp_out,
+        )
 
     return APIResponse(
         message="Farm expense logged successfully",

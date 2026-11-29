@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:villagenova/core/network/api_client.dart';
 import 'package:villagenova/providers/auth_provider.dart';
+import 'package:villagenova/providers/farm_provider.dart';
+import 'package:villagenova/providers/home_provider.dart';
 
 enum MessageStatus { sent, delivered, pending, failed }
 
@@ -90,8 +92,9 @@ class AskState {
 
 class AskNotifier extends StateNotifier<AskState> {
   final ApiClient apiClient;
+  final Ref ref;
 
-  AskNotifier(this.apiClient)
+  AskNotifier(this.apiClient, this.ref)
       : super(
           AskState(
             conversationId: 'conv_init',
@@ -292,6 +295,10 @@ class AskNotifier extends StateNotifier<AskState> {
             ),
           ],
         );
+        if (actionType != 'view_mandi' && actionType != 'check_scheme') {
+          ref.read(homeProvider.notifier).fetchHomeDashboard();
+          ref.read(farmProvider.notifier).fetchMyFarm();
+        }
         return result;
       }
     } catch (_) {
@@ -312,5 +319,5 @@ class AskNotifier extends StateNotifier<AskState> {
 
 final askProvider = StateNotifierProvider<AskNotifier, AskState>((ref) {
   final client = ref.watch(apiClientProvider);
-  return AskNotifier(client);
+  return AskNotifier(client, ref);
 });

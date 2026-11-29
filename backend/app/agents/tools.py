@@ -144,109 +144,75 @@ def get_crop_stage_guidance(
 
 def get_mandi_prices(commodity: str = "Soybean", market: str = "Vikarabad") -> Dict[str, Any]:
     """
-    Retrieves live APMC market prices, daily price trends, and arrival volumes.
+    Retrieves live AGMARKNET APMC market prices, MSP comparisons, arrival volumes,
+    weighbridge queue status, and nearby hub recommendations.
     """
-    normalized_comm = commodity.strip().capitalize()
+    from app.services.mandi import recommend_best_mandi_hub
+    rec = recommend_best_mandi_hub(commodity=commodity, quantity_quintals=10.0)
+    primary = rec.hubs_compared[0]
+    for hub in rec.hubs_compared:
+        if market.lower() in hub.market.lower():
+            primary = hub
+            break
 
-    rates = {
-        "Soybean": {
-            "modal_price_per_q": 4850,
-            "min_price_per_q": 4600,
-            "max_price_per_q": 4920,
-            "price_change_today": 70,
-            "trend": "UPWARD",
-            "arrivals_quintals": 2400,
-            "moisture_standard_pct": 10.0,
-            "oil_content_pct": 18.5,
-            "market_name": f"{market} APMC (Telangana)",
-            "nearby_comparison": [
-                {"market": "Tandur APMC", "modal_price": 4820, "distance_km": 38},
-                {"market": "Sadasivpet APMC", "modal_price": 4790, "distance_km": 42}
-            ]
-        },
-        "Cotton": {
-            "modal_price_per_q": 7200,
-            "min_price_per_q": 6900,
-            "max_price_per_q": 7350,
-            "price_change_today": 120,
-            "trend": "UPWARD",
-            "arrivals_quintals": 1800,
-            "market_name": f"Tandur APMC ({market} District)",
-            "nearby_comparison": [
-                {"market": "Vikarabad APMC", "modal_price": 7150, "distance_km": 0}
-            ]
-        },
-        "Red gram": {
-            "modal_price_per_q": 6900,
-            "min_price_per_q": 6650,
-            "max_price_per_q": 7050,
-            "price_change_today": -40,
-            "trend": "DOWNWARD",
-            "arrivals_quintals": 950,
-            "market_name": f"{market} APMC (Telangana)",
-            "nearby_comparison": []
+    trend_map = {"up": "UPWARD", "down": "DOWNWARD", "stable": "STABLE"}
+    nearby = [
+        {
+            "market": h.market,
+            "modal_price": int(h.modal_price),
+            "distance_km": h.distance_km,
+            "weighbridge_queue_mins": h.weighbridge_queue_mins,
+            "arrivals_quintals": h.arrivals_quintals,
         }
+        for h in rec.hubs_compared
+        if h.market != primary.market
+    ]
+
+    return {
+        "commodity": primary.commodity,
+        "modal_price_per_q": int(primary.modal_price),
+        "min_price_per_q": int(primary.min_price),
+        "max_price_per_q": int(primary.max_price),
+        "msp_price_per_q": int(primary.msp_price) if primary.msp_price else None,
+        "price_change_today": int(primary.price_change),
+        "trend": trend_map.get(primary.trend, "STABLE"),
+        "arrivals_quintals": primary.arrivals_quintals,
+        "moisture_standard_pct": primary.moisture_faq_pct,
+        "weighbridge_queue_mins": primary.weighbridge_queue_mins,
+        "weighbridge_status": primary.weighbridge_status,
+        "active_lots_count": primary.active_lots_count,
+        "market_name": f"{primary.market} (Telangana)",
+        "recommended_market": rec.recommended_market,
+        "sell_advisory": rec.advisory,
+        "nearby_comparison": nearby,
+        "source": "AGMARKNET - Directorate of Marketing & Inspection (DMI)",
+        "as_of": datetime.datetime.now().strftime("%Y-%m-%d 11:30 AM"),
     }
-
-    data = rates.get(normalized_comm, {
-        "modal_price_per_q": 4850,
-        "min_price_per_q": 4600,
-        "max_price_per_q": 4920,
-        "price_change_today": 70,
-        "trend": "STABLE",
-        "arrivals_quintals": 1500,
-        "market_name": f"{market} APMC",
-        "nearby_comparison": []
-    })
-
-    data["source"] = "AGMARKNET - Directorate of Marketing & Inspection (DMI)"
-    data["as_of"] = datetime.datetime.now().strftime("%Y-%m-%d 11:30 AM")
-    return data
 
 
 def get_pending_tasks(user_id: str) -> Dict[str, Any]:
     """
     Fetches the resident farmer's active farm tasks and checklist for the current week.
     """
+    from app.services.golden_path import golden_path_service
+    tasks = golden_path_service.get_tasks(user_id)
+    progress = golden_path_service.get_progress(user_id)
     return {
         "user_id": user_id,
         "crop": "Soybean (JS-335)",
         "current_stage": "vegetative",
         "tasks": [
             {
-                "id": "task_1",
-                "title": "Check soil moisture before evening rain",
-                "category": "irrigation",
-                "priority": "HIGH",
-                "due_date": "Today, 5:00 PM",
-                "is_completed": False
-            },
-            {
-                "id": "task_2",
-                "title": "Inspect lower leaves for whitefly & Yellow Mosaic",
-                "category": "crop_health",
-                "priority": "HIGH",
-                "due_date": "Today, 6:00 PM",
-                "is_completed": False
-            },
-            {
-                "id": "task_3",
-                "title": "Record weekly crop observation photo",
-                "category": "observation",
-                "priority": "MEDIUM",
-                "due_date": "Tomorrow",
-                "is_completed": False
-            },
-            {
-                "id": "task_4",
-                "title": "Borewell channel irrigation before dry spell",
-                "category": "irrigation",
-                "priority": "MEDIUM",
-                "due_date": "Completed 2 days ago",
-                "is_completed": True
+                "id": t.id,
+                "title": t.title,
+                "category": t.action_type,
+                "priority": "HIGH" if not t.completed else "MEDIUM",
+                "due_date": "Today, 5:00 PM" if not t.completed else "Completed",
+                "is_completed": t.completed,
             }
+            for t in tasks
         ],
-        "completion_rate_pct": 25
+        "completion_rate_pct": progress.percentage,
     }
 
 
@@ -306,18 +272,28 @@ def execute_quick_farm_action(
     amount: Optional[float] = None
 ) -> Dict[str, Any]:
     """
-    Executes or logs a farm activity, task completion, or financial expense directly.
+    Executes or logs a farm activity, updates matching task completion, and records optional expense.
     """
+    from app.services.golden_path import golden_path_service, _default_activity_type_for_action
+    sync_res = golden_path_service.record_activity(
+        user_id=user_id,
+        activity_type=_default_activity_type_for_action(action_type),
+        description=notes or f"Logged {action_type} via VillageNova AI conversational assistant",
+        cost_incurred=float(amount or 0.0),
+        action_hint=action_type,
+    )
     timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     return {
         "success": True,
-        "action_id": f"act_{int(datetime.datetime.now().timestamp())}",
+        "action_id": str(sync_res["activity"].id),
         "action_type": action_type,
         "user_id": user_id,
         "notes": notes or f"Logged {action_type} via VillageNova AI conversational assistant",
         "amount": amount,
+        "completed_task_id": sync_res["completed_task_id"],
+        "progress": sync_res["progress"].model_dump(),
         "timestamp": timestamp,
-        "feedback_message": f"Successfully logged '{action_type}' for your farm in Ananthagiri."
+        "feedback_message": f"Successfully logged '{action_type}' and updated farm progress ({sync_res['progress'].percentage}%)."
     }
 
 

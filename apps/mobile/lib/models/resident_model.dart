@@ -72,6 +72,7 @@ class HomeDashboardModel {
   final String greeting;
   final String residentName;
   final String locationLabel;
+  final String activeCrop;
   final String weatherHeadline;
   final double rainfallMm;
   final String weatherAdvisory;
@@ -84,6 +85,7 @@ class HomeDashboardModel {
     required this.greeting,
     required this.residentName,
     required this.locationLabel,
+    this.activeCrop = 'Soybean',
     required this.weatherHeadline,
     required this.rainfallMm,
     required this.weatherAdvisory,
@@ -105,6 +107,7 @@ class HomeDashboardModel {
       greeting: json['greeting'] as String? ?? 'Good morning 👋',
       residentName: json['resident_name'] as String? ?? 'Resident',
       locationLabel: json['location_label'] as String? ?? 'Village',
+      activeCrop: json['active_crop'] as String? ?? 'Soybean',
       weatherHeadline: weather['headline'] as String? ?? 'Clear Weather',
       rainfallMm: (weather['rainfall_mm'] as num?)?.toDouble() ?? 0.0,
       weatherAdvisory: weather['advisory'] as String? ?? '',

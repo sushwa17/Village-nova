@@ -199,21 +199,25 @@ async def execute_action_card(
     payload = action_req.payload
 
     if action_type in ("check_soil", "inspect_leaves", "irrigation", "task", "farm_activity"):
+        notes = action_req.notes or f"Completed '{action_type}' from VillageNova AI recommendation."
         res = await dispatcher.execute_tool(
             "execute_quick_farm_action",
             {
                 "user_id": current_user.user_id,
                 "action_type": action_type,
-                "notes": action_req.notes or f"Completed '{action_type}' from VillageNova AI recommendation."
+                "notes": notes,
             }
         )
+        merged_result = dict(res.data or {})
+        progress_pct = merged_result.get("progress", {}).get("percentage")
+        pct_suffix = f" Weekly progress: {progress_pct}%." if progress_pct is not None else ""
         return APIResponse(
             data=ActionExecutionResponse(
                 action_id=action_req.action_id,
                 action_type=action_type,
-                feedback_message=f"✓ Recorded '{action_type}' in your My Farm activity timeline.",
+                feedback_message=f"✓ Recorded '{action_type}' in your My Farm activity timeline.{pct_suffix}",
                 action_status="completed",
-                result_data=res.data or {}
+                result_data=merged_result,
             )
         )
 

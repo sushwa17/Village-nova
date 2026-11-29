@@ -14,6 +14,7 @@ from app.models.farm import Farm, Crop
 from app.models.task import Task
 from app.schemas.resident import ResidentProfileOut, OnboardingRequest
 from app.schemas.common import APIResponse
+from app.services.golden_path import golden_path_service
 
 logger = logging.getLogger(__name__)
 
@@ -140,6 +141,10 @@ async def complete_onboarding(
         "crop_stage": "vegetative",
         "created_at": now,
     }
+    golden_path_service.reset_for_onboarding(
+        str(user_uuid),
+        crop_name=payload.farm.main_crop if payload.farm else "Soybean",
+    )
 
     if not db:
         return APIResponse(

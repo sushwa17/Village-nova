@@ -27,6 +27,7 @@ class HomeDashboardPayload(BaseModel):
     greeting: str
     resident_name: str
     location_label: str
+    active_crop: str = "Soybean"
     weather: WeatherSummary
     today_actions: List[TodayActionItem] = Field(default_factory=list)
     progress: ProgressSummary

@@ -9,6 +9,7 @@ class CropActivityCreate(BaseModel):
     description: Optional[str] = None
     cost_incurred: float = 0.0
     performed_at: Optional[datetime] = None
+    task_id: Optional[str] = None
 
 
 class CropActivityOut(BaseModel):

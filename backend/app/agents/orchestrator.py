@@ -82,7 +82,8 @@ class AIOrchestrator:
         start_time = time.perf_counter()
         village = resident_context.get("village", "default")
         crop_name = resident_context.get("crop", {}).get("crop_name", "default")
-        context_scope = f"{village}_{crop_name}"
+        state_sig = resident_context.get("state_signature", "v0")
+        context_scope = f"{village}_{crop_name}_{state_sig}"
 
         # 1. Semantic Response Cache Check
         cached_result = semantic_cache.get(user_message, context_scope=context_scope)
@@ -163,6 +164,14 @@ class AIOrchestrator:
             for c in grounded_chunks
         ]) or "Standard Telangana Department of Agriculture Kharif 2026 Package of Practices"
 
+        task_progress = resident_context.get("task_progress", {})
+        pending_actions = task_progress.get("pending_actions", [])
+        recent_activities = resident_context.get("recent_activities", [])
+        progress_line = (
+            f"{task_progress.get('completed_tasks', 1)}/{task_progress.get('total_tasks', 3)} "
+            f"actions completed ({task_progress.get('progress_percentage', 33)}%)"
+        )
+
         system_instruction = f"""
 You are VillageNova AI Companion (గ్రామీణ డిజిటల్ తోడు), an autonomous rural assistant in Telangana.
 Resident Context:
@@ -170,6 +179,9 @@ Resident Context:
 - Location: {village}, {mandal}
 - Primary Crop: {crop_name} (Stage: {crop_stage})
 - Weather: {weather}
+- Weekly Progress: {progress_line}
+- Pending Today Actions: {pending_actions}
+- Recent Farm Activities: {recent_activities[:2]}
 
 Verified Official Grounding Context:
 {grounding_context_text}
@@ -225,6 +237,8 @@ Guidelines:
 
         # 1. Mandi Rates & Market Query
         if any(w in query for w in ["mandi", "price", "rate", "cost", "apmc", "market", "ధర"]):
+            from app.services.mandi import recommend_best_mandi_hub
+            mandi_rec = recommend_best_mandi_hub(commodity=crop_name, quantity_quintals=10.0)
             citations = [
                 SourceCitation(
                     title="AGMARKNET Telangana & APMC Vikarabad Daily Bulletin",
@@ -242,33 +256,38 @@ Guidelines:
                     url=top_chunk.official_url
                 ))
 
+            top_hub = mandi_rec.hubs_compared[0]
             return AskResponsePayload(
-                message=f"Namaskaram {resident_name}! Today's live APMC mandi rates for Vikarabad and Tandur markets are steady:",
+                message=(
+                    f"Namaskaram {resident_name}! Today's live APMC mandi rates for {mandi_rec.commodity}: "
+                    f"best net hub is {mandi_rec.recommended_market} at ₹{int(mandi_rec.modal_price_per_qtl)}/qtl "
+                    f"({mandi_rec.weighbridge_queue_mins}-min weighbridge, {top_hub.arrivals_quintals} qtl arrivals):"
+                ),
                 actions=[
                     ActionItem(
                         id="mandi_1",
-                        title=f"🌾 {crop_name} (Yellow): ₹4,850 / Quintal (+₹70)",
+                        title=f"🌾 {crop_name} at {mandi_rec.recommended_market}: ₹{int(mandi_rec.modal_price_per_qtl):,} / Quintal ({top_hub.arrivals_quintals} qtl arrivals)",
                         action_type="view_mandi",
-                        payload={"market": "Vikarabad APMC", "price": 4850}
+                        payload={"market": mandi_rec.recommended_market, "commodity": crop_name, "price": int(mandi_rec.modal_price_per_qtl)}
                     ),
                     ActionItem(
                         id="mandi_2",
-                        title="🌱 Cotton (Medium Staple): ₹7,200 / Quintal (+₹120)",
+                        title="🌱 Cotton (Medium Staple) Tandur APMC: ₹7,200 / Quintal (+₹120)",
                         action_type="view_mandi",
-                        payload={"market": "Tandur APMC", "price": 7200}
+                        payload={"market": "Tandur", "commodity": "Cotton", "price": 7200}
                     ),
                     ActionItem(
                         id="mandi_3",
-                        title="📍 View all Vikarabad Mandi arrivals (14 km)",
+                        title=f"🚚 Queue: {mandi_rec.weighbridge_queue_mins}m wait • Compare all local APMC hubs",
                         action_type="view_mandi",
-                        payload={"distance_km": 14}
+                        payload={"commodity": crop_name, "distance_km": int(top_hub.distance_km)}
                     ),
                 ],
-                why_advisory=f"Arrivals for {crop_name} in Vikarabad meet Fair Average Quality (FAQ) standards (<=10% moisture) with steady local oil mill procurement.",
+                why_advisory=mandi_rec.advisory,
                 sources=citations,
                 follow_up_questions=[
-                    "Would you like transport advice to Vikarabad APMC?",
-                    "Do you want to see historical weekly rate charts?"
+                    f"Should I transport to {mandi_rec.recommended_market} today?",
+                    "Compare Soybean vs Cotton net realization after transport?"
                 ]
             )
 
@@ -419,7 +438,7 @@ Guidelines:
                 ]
             )
 
-        # 5. Default Agronomy & Daily Farm Stage Advice
+        # 5. Default Agronomy & Daily Farm Stage Advice (Context & Progress Aware)
         citations = [
             SourceCitation(
                 title="PJTSAU Hyderabad & Vikarabad District Agronomy Portal",
@@ -437,29 +456,66 @@ Guidelines:
                 url=top_chunk.official_url
             ))
 
-        return AskResponsePayload(
-            message=f"Namaskaram {resident_name}! Your {crop_name} crop is at Day 42 ({crop_stage.capitalize()} Stage). Here is your prioritized field guide for today in {village}:",
-            actions=[
+        task_progress = resident_context.get("task_progress", {})
+        done_cnt = task_progress.get("completed_tasks", 1)
+        total_cnt = task_progress.get("total_tasks", 3)
+        pct = task_progress.get("progress_percentage", 33)
+        done_types = set(task_progress.get("completed_action_types", []))
+        recent_activities = resident_context.get("recent_activities", [])
+
+        moisture_logged = "check_soil" in done_types
+        actions: List[ActionItem] = []
+        if not moisture_logged:
+            actions.append(
                 ActionItem(
                     id="act_1",
                     title="💧 Check soil moisture ahead of 6:00 PM rain",
                     action_type="check_soil",
                     payload={"crop": crop_name, "stage": crop_stage}
-                ),
+                )
+            )
+        actions.append(
+            ActionItem(
+                id="act_2",
+                title="🌱 Inspect canopy & lower leaves for whitefly / branching",
+                action_type="inspect_leaves",
+                payload={"inspection": "branching"}
+            )
+        )
+        actions.append(
+            ActionItem(
+                id="act_3",
+                title="📷 Record weekly crop observation photo",
+                action_type="photo_observation",
+                payload={"category": "growth_log"}
+            )
+        )
+        if moisture_logged:
+            actions.append(
                 ActionItem(
-                    id="act_2",
-                    title="🌱 Inspect canopy for stem branching vigor",
-                    action_type="inspect_leaves",
-                    payload={"inspection": "branching"}
-                ),
-                ActionItem(
-                    id="act_3",
-                    title="📷 Record weekly crop observation photo",
-                    action_type="photo_observation",
-                    payload={"category": "growth_log"}
-                ),
-            ],
-            why_advisory="Day 42 is the vegetative branching window. Adequate soil moisture without waterlogging ensures robust root nodulation before flowering begins.",
+                    id="act_mandi",
+                    title=f"🌾 Check live {crop_name} Vikarabad Mandi rates",
+                    action_type="view_mandi",
+                    payload={"commodity": crop_name, "market": "Vikarabad"}
+                )
+            )
+
+        if moisture_logged:
+            latest_desc = recent_activities[0]["description"] if recent_activities else "Soil moisture check recorded"
+            greeting_msg = (
+                f"Great progress {resident_name}! You have completed {done_cnt} of {total_cnt} weekly actions ({pct}%) "
+                f"— latest logged: '{latest_desc}'. For Day 42 {crop_name} ({crop_stage.capitalize()}), your next priorities in {village}:"
+            )
+        else:
+            greeting_msg = (
+                f"Namaskaram {resident_name}! Your {crop_name} crop is at Day 42 ({crop_stage.capitalize()} Stage) "
+                f"with {done_cnt}/{total_cnt} weekly actions ({pct}%) done. Here is your prioritized field guide in {village}:"
+            )
+
+        return AskResponsePayload(
+            message=greeting_msg,
+            actions=actions,
+            why_advisory="Day 42 is the vegetative branching window. Checking soil moisture before evening rainfall prevents waterlogging and supports root nodulation.",
             sources=citations,
             follow_up_questions=[
                 "Would you like to check today's Vikarabad Mandi rates for soybean?",

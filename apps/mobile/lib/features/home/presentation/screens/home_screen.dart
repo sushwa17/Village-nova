@@ -229,17 +229,138 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
+  String _activityTypeForAction(String actionType) {
+    switch (actionType) {
+      case 'check_soil':
+      case 'irrigation':
+        return 'irrigation';
+      case 'spray':
+        return 'spray';
+      case 'fertilizer':
+        return 'fertilizer';
+      case 'weeding':
+        return 'weeding';
+      default:
+        return 'scouting';
+    }
+  }
+
+  void _showLogFromActionSheet(TodayActionModel action) {
+    String activityType = _activityTypeForAction(action.actionType);
+    final descController = TextEditingController(text: action.title);
+    final costController = TextEditingController(text: '0');
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (modalCtx, setModalState) => Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 20,
+            bottom: MediaQuery.of(modalCtx).viewInsets.bottom + 20,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Complete & Log Farm Activity',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Logs this task in My Farm timeline & updates your weekly progress.',
+                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: ['irrigation', 'scouting', 'fertilizer', 'spray', 'weeding'].map((t) {
+                  final selected = activityType == t;
+                  return ChoiceChip(
+                    label: Text('${t[0].toUpperCase()}${t.substring(1)}'),
+                    selected: selected,
+                    selectedColor: const Color(0xFFDCFCE7),
+                    onSelected: (val) {
+                      if (val) setModalState(() => activityType = t);
+                    },
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: descController,
+                decoration: const InputDecoration(
+                  labelText: 'Activity Description',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: costController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Cost Incurred (₹)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryGreen,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onPressed: () async {
+                    final nav = Navigator.of(ctx);
+                    final messenger = ScaffoldMessenger.of(context);
+                    final cost = double.tryParse(costController.text) ?? 0.0;
+                    await ref.read(homeProvider.notifier).logActionAsActivity(
+                          taskId: action.id,
+                          activityType: activityType,
+                          description: descController.text.trim().isEmpty
+                              ? action.title
+                              : descController.text.trim(),
+                          cost: cost,
+                        );
+                    if (ctx.mounted) nav.pop();
+                    if (mounted) {
+                      messenger.showSnackBar(
+                        const SnackBar(content: Text('Logged to My Farm & updated weekly progress!')),
+                      );
+                    }
+                  },
+                  child: const Text('Save & Complete Task', style: TextStyle(fontWeight: FontWeight.w700)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildTodayActionsCard(HomeDashboardModel? dashboard) {
     final actions = dashboard?.todayActions ?? [];
+    final cropLabel = dashboard?.activeCrop ?? 'Soybean';
 
     return StitchCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
+              const Text(
                 "TODAY'S ACTIONS",
                 style: TextStyle(
                   fontSize: 13,
@@ -249,8 +370,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               ),
               Text(
-                'Personalized for Soybean',
-                style: TextStyle(fontSize: 12, color: AppColors.primaryGreen, fontWeight: FontWeight.w600),
+                'Personalized for $cropLabel',
+                style: const TextStyle(fontSize: 12, color: AppColors.primaryGreen, fontWeight: FontWeight.w600),
               ),
             ],
           ),
@@ -282,17 +403,34 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     color: isDone ? AppColors.textMuted : AppColors.textPrimary,
                   ),
                 ),
-                trailing: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF3F4F6),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    action.tag,
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.textSecondary),
-                  ),
-                ),
+                trailing: isDone
+                    ? Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFDCFCE7),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Text(
+                          'Done ✓',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.primaryGreenDark),
+                        ),
+                      )
+                    : TextButton.icon(
+                        onPressed: () => _showLogFromActionSheet(action),
+                        style: TextButton.styleFrom(
+                          backgroundColor: const Color(0xFFF0FDF4),
+                          foregroundColor: AppColors.primaryGreenDark,
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            side: const BorderSide(color: Color(0xFFBBF7D0)),
+                          ),
+                        ),
+                        icon: const Icon(Icons.add_task, size: 14),
+                        label: const Text('Log', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                      ),
               ),
             );
           }),

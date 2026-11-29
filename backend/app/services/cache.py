@@ -98,6 +98,13 @@ class SemanticResponseCache:
         self._cache[key] = CacheEntry(data=response_payload, ttl_seconds=ttl)
         logger.info(f"Semantic Cache STORED key: {key} (ttl={ttl}s)")
 
+    def invalidate_prefix(self, prefix: str) -> int:
+        """Removes cached entries whose keys start with the given scope prefix."""
+        keys_to_remove = [k for k in self._cache if k.startswith(prefix)]
+        for k in keys_to_remove:
+            del self._cache[k]
+        return len(keys_to_remove)
+
     def clear(self) -> None:
         """Clears all cached entries and resets statistics."""
         self._cache.clear()

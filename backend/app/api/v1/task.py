@@ -7,11 +7,19 @@ import uuid
 
 from app.core.database import get_db
 from app.core.security import get_current_user, AuthenticatedResident
+from app.api.v1.resident import _DEMO_PROFILES
+from app.models.farm import Crop, CropActivity, Farm
 from app.models.task import Task
 from app.schemas.home import TodayActionItem
 from app.schemas.common import APIResponse
+from app.services.golden_path import golden_path_service
 
 router = APIRouter(prefix="/tasks", tags=["Daily Tasks"])
+
+
+def _demo_crop_name(user_id: str) -> str:
+    profile = _DEMO_PROFILES.get(user_id)
+    return profile.get("crop_name", "Soybean") if profile else "Soybean"
 
 
 @router.get("", response_model=APIResponse[List[TodayActionItem]])
@@ -44,29 +52,10 @@ async def list_my_tasks(
             tasks_list = []
 
     if not tasks_list:
-        tasks_list = [
-            TodayActionItem(
-                id="act_1",
-                title="Check soil moisture before evening rain (Soybean)",
-                tag="💧 Irrigation",
-                action_type="check_soil",
-                completed=True,
-            ),
-            TodayActionItem(
-                id="act_2",
-                title="Inspect soybean leaves for yellow mosaic spots",
-                tag="🌱 Crop Health",
-                action_type="inspect_leaves",
-                completed=False,
-            ),
-            TodayActionItem(
-                id="act_3",
-                title="Upload weekly soybean observation photo",
-                tag="📷 Observation",
-                action_type="photo_observation",
-                completed=False,
-            ),
-        ]
+        tasks_list = golden_path_service.get_tasks(
+            current_user.user_id,
+            crop_name=_demo_crop_name(current_user.user_id),
+        )
 
     return APIResponse(data=tasks_list)
 
@@ -78,10 +67,10 @@ async def toggle_task_completion(
     db: AsyncSession = Depends(get_db)
 ):
     """
-    Toggles the completion state of a task and updates progress stats.
+    Toggles the completion state of a task, logs a matching farm activity when completed,
+    updates weekly progress stats, and refreshes AI orchestrator context.
     """
-    completed_state = True
-    title = "Check soil moisture before evening rain"
+    crop_name = _demo_crop_name(current_user.user_id)
 
     if db:
         try:
@@ -93,19 +82,41 @@ async def toggle_task_completion(
             if task:
                 task.is_completed = not task.is_completed
                 task.completed_at = datetime.now(timezone.utc) if task.is_completed else None
+                if task.is_completed:
+                    c_stmt = select(Crop).join(Farm).where(Farm.resident_id == task.resident_id)
+                    c_res = await db.execute(c_stmt)
+                    primary_crop = c_res.scalars().first()
+                    if primary_crop:
+                        db.add(
+                            CropActivity(
+                                id=uuid.uuid4(),
+                                crop_id=primary_crop.id,
+                                activity_type="scouting",
+                                description=f"Completed action: {task.title}",
+                                cost_incurred=0.0,
+                                performed_at=datetime.now(timezone.utc),
+                            )
+                        )
                 await db.commit()
-                completed_state = task.is_completed
-                title = task.title
+                return APIResponse(
+                    message="Task status updated successfully",
+                    data=TodayActionItem(
+                        id=task_id,
+                        title=task.title,
+                        tag="🌱 Crop Task",
+                        action_type="task",
+                        completed=task.is_completed,
+                    ),
+                )
         except Exception:
             pass
 
+    toggled = golden_path_service.toggle_task(
+        user_id=current_user.user_id,
+        task_id=task_id,
+        crop_name=crop_name,
+    )
     return APIResponse(
         message="Task status updated successfully",
-        data=TodayActionItem(
-            id=task_id,
-            title=title,
-            tag="🌱 Crop Task",
-            action_type="task",
-            completed=completed_state,
-        ),
+        data=toggled["task"],
     )

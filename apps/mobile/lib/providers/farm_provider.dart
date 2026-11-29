@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:villagenova/models/farm_model.dart';
 import 'package:villagenova/core/network/api_client.dart';
 import 'package:villagenova/providers/auth_provider.dart';
+import 'package:villagenova/providers/home_provider.dart';
 
 enum FarmStatus { initial, loading, loaded, error }
 
@@ -47,8 +48,9 @@ class FarmState {
 
 class FarmNotifier extends StateNotifier<FarmState> {
   final ApiClient apiClient;
+  final Ref ref;
 
-  FarmNotifier(this.apiClient) : super(const FarmState()) {
+  FarmNotifier(this.apiClient, this.ref) : super(const FarmState()) {
     fetchMyFarm();
   }
 
@@ -296,10 +298,12 @@ class FarmNotifier extends StateNotifier<FarmState> {
         weatherAdvisory: state.farm!.weatherAdvisory,
       );
       state = state.copyWith(farm: updatedFarm, isLoggingActivity: false);
+      ref.read(homeProvider.notifier).fetchHomeDashboard();
       return true;
     }
 
     state = state.copyWith(isLoggingActivity: false);
+    ref.read(homeProvider.notifier).fetchHomeDashboard();
     return true;
   }
 
@@ -342,6 +346,7 @@ class FarmNotifier extends StateNotifier<FarmState> {
         weatherAdvisory: state.farm!.weatherAdvisory,
       );
       state = state.copyWith(farm: updatedFarm);
+      ref.read(homeProvider.notifier).fetchHomeDashboard();
       return true;
     }
     return true;
@@ -422,5 +427,5 @@ class FarmNotifier extends StateNotifier<FarmState> {
 
 final farmProvider = StateNotifierProvider<FarmNotifier, FarmState>((ref) {
   final client = ref.watch(apiClientProvider);
-  return FarmNotifier(client);
+  return FarmNotifier(client, ref);
 });

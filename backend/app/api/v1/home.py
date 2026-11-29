@@ -12,6 +12,7 @@ from app.models.farm import Farm
 from app.schemas.home import HomeDashboardPayload, WeatherSummary, TodayActionItem, ProgressSummary
 from app.schemas.common import APIResponse
 from app.services.weather import get_localized_weather
+from app.services.golden_path import golden_path_service
 
 router = APIRouter(prefix="/home", tags=["Home Dashboard"])
 
@@ -94,34 +95,8 @@ async def get_home_dashboard(
             percentage=pct,
         )
     else:
-        actions = [
-            TodayActionItem(
-                id="act_1",
-                title=f"Check soil moisture before evening rain ({crop_name})",
-                tag="💧 Irrigation",
-                action_type="check_soil",
-                completed=True,
-            ),
-            TodayActionItem(
-                id="act_2",
-                title=f"Inspect {crop_name} leaves for yellow mosaic spots",
-                tag="🌱 Crop Health",
-                action_type="inspect_leaves",
-                completed=False,
-            ),
-            TodayActionItem(
-                id="act_3",
-                title=f"Upload weekly {crop_name} observation photo",
-                tag="📷 Observation",
-                action_type="photo_observation",
-                completed=False,
-            ),
-        ]
-        progress = ProgressSummary(
-            completed=1,
-            total=3,
-            percentage=33,
-        )
+        actions = golden_path_service.get_tasks(current_user.user_id, crop_name=crop_name)
+        progress = golden_path_service.get_progress(current_user.user_id, crop_name=crop_name)
 
     loc_weather = await get_localized_weather(
         village_name=village_name,
@@ -144,6 +119,7 @@ async def get_home_dashboard(
         greeting=f"Good morning, {name} 👋",
         resident_name=name,
         location_label=f"{village_name} • {crop_name} Season",
+        active_crop=crop_name,
         weather=weather,
         today_actions=actions,
         progress=progress,

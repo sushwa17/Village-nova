@@ -111,6 +111,14 @@ class MandiPriceModel {
   final double priceChange;
   final String trend; // 'up', 'down', 'stable'
   final String reportedDate;
+  final int arrivalsQuintals;
+  final double? mspPrice;
+  final double distanceKm;
+  final int weighbridgeQueueMins;
+  final String weighbridgeStatus;
+  final int activeLotsCount;
+  final double moistureFaqPct;
+  final String bestSellNote;
 
   const MandiPriceModel({
     required this.commodity,
@@ -122,6 +130,14 @@ class MandiPriceModel {
     required this.priceChange,
     required this.trend,
     required this.reportedDate,
+    this.arrivalsQuintals = 0,
+    this.mspPrice,
+    this.distanceKm = 14.0,
+    this.weighbridgeQueueMins = 20,
+    this.weighbridgeStatus = 'FAST_TRACK',
+    this.activeLotsCount = 0,
+    this.moistureFaqPct = 10.0,
+    this.bestSellNote = '',
   });
 
   factory MandiPriceModel.fromJson(Map<String, dynamic> json) {
@@ -135,6 +151,14 @@ class MandiPriceModel {
       priceChange: (json['price_change'] as num?)?.toDouble() ?? 0.0,
       trend: json['trend'] as String? ?? 'stable',
       reportedDate: json['reported_date'] as String? ?? '',
+      arrivalsQuintals: json['arrivals_quintals'] as int? ?? 0,
+      mspPrice: (json['msp_price'] as num?)?.toDouble(),
+      distanceKm: (json['distance_km'] as num?)?.toDouble() ?? 14.0,
+      weighbridgeQueueMins: json['weighbridge_queue_mins'] as int? ?? 20,
+      weighbridgeStatus: json['weighbridge_status'] as String? ?? 'FAST_TRACK',
+      activeLotsCount: json['active_lots_count'] as int? ?? 0,
+      moistureFaqPct: (json['moisture_faq_pct'] as num?)?.toDouble() ?? 10.0,
+      bestSellNote: json['best_sell_note'] as String? ?? '',
     );
   }
 }

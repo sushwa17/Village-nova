@@ -15,10 +15,12 @@ from app.schemas.village import (
     VillageWeatherOut,
     SprayAdvisoryOut,
     MandiPriceOut,
+    MandiHubRecommendationOut,
     VillageFeedOut,
 )
 from app.schemas.common import APIResponse
 from app.services.weather import get_localized_weather, get_dynamic_spray_advisory
+from app.services.mandi import get_agmarknet_mandi_prices, recommend_best_mandi_hub
 
 router = APIRouter(prefix="/villages", tags=["Villages"])
 
@@ -123,54 +125,8 @@ def _resolve_village_metadata(village_id: str) -> tuple[str, str, str]:
     return "Ananthagiri", "Vikarabad", "Vikarabad"
 
 
-def _get_demo_mandi_prices() -> List[MandiPriceOut]:
-    today_str = datetime.now(timezone.utc).strftime("%d %b %Y")
-    return [
-        MandiPriceOut(
-            commodity="Soybean (JS-335 / Yellow)",
-            market="Vikarabad APMC",
-            modal_price=4850.0,
-            min_price=4620.0,
-            max_price=4980.0,
-            unit="Quintal",
-            price_change=70.0,
-            trend="up",
-            reported_date=today_str,
-        ),
-        MandiPriceOut(
-            commodity="Cotton (Medium Staple)",
-            market="Tandur APMC",
-            modal_price=7200.0,
-            min_price=6900.0,
-            max_price=7450.0,
-            unit="Quintal",
-            price_change=120.0,
-            trend="up",
-            reported_date=today_str,
-        ),
-        MandiPriceOut(
-            commodity="Red Gram / Tur (Desi)",
-            market="Vikarabad APMC",
-            modal_price=6900.0,
-            min_price=6650.0,
-            max_price=7150.0,
-            unit="Quintal",
-            price_change=-40.0,
-            trend="down",
-            reported_date=today_str,
-        ),
-        MandiPriceOut(
-            commodity="Maize (Hybrid Yellow)",
-            market="Sadasivpet APMC",
-            modal_price=2150.0,
-            min_price=2050.0,
-            max_price=2220.0,
-            unit="Quintal",
-            price_change=0.0,
-            trend="stable",
-            reported_date=today_str,
-        ),
-    ]
+def _get_demo_mandi_prices(commodity: Optional[str] = None) -> List[MandiPriceOut]:
+    return get_agmarknet_mandi_prices(commodity=commodity)
 
 
 @router.get("", response_model=APIResponse[List[VillageOut]])
@@ -413,13 +369,29 @@ async def get_village_mandi_prices(
     commodity: Optional[str] = Query(None, description="Filter by crop name (e.g. Soybean, Cotton)"),
 ):
     """
-    Returns APMC Mandi commodity rates for agricultural trade in the village's district.
+    Returns enriched AGMARKNET APMC Mandi commodity rates, live arrival quintals,
+    MSP spreads, and weighbridge queue telemetry for district hubs.
     """
-    prices = _get_demo_mandi_prices()
-    if commodity:
-        prices = [p for p in prices if commodity.lower() in p.commodity.lower()]
+    prices = _get_demo_mandi_prices(commodity=commodity)
 
     return APIResponse(
         message="Mandi rates fetched successfully",
         data=prices,
+    )
+
+
+@router.get("/{village_id}/mandi/recommend", response_model=APIResponse[MandiHubRecommendationOut])
+async def recommend_village_mandi_hub(
+    village_id: str,
+    commodity: str = Query("Soybean", description="Crop commodity name"),
+    quantity_quintals: float = Query(10.0, gt=0, description="Lot weight in quintals"),
+):
+    """
+    Week 14 AGMARKNET Sell Hub Optimizer: Compares net realization (modal price minus
+    transport overhead) and weighbridge wait times across nearby Telangana APMC hubs.
+    """
+    rec = recommend_best_mandi_hub(commodity=commodity, quantity_quintals=quantity_quintals)
+    return APIResponse(
+        message="Best mandi sell hub computed successfully",
+        data=rec,
     )

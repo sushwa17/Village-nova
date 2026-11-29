@@ -369,6 +369,121 @@ class _MyVillageScreenState extends ConsumerState<MyVillageScreen> {
     );
   }
 
+  void _showMandiDetailsSheet(BuildContext context, MandiPriceModel p) {
+    final isFast = p.weighbridgeStatus == 'FAST_TRACK';
+    final statusColor = isFast ? AppColors.success : AppColors.warning;
+
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(20.0),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    p.commodity,
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: statusColor.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '${p.weighbridgeQueueMins}m Weighbridge',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: statusColor),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${p.market} • ${p.distanceKm.toInt()} km away • Updated ${p.reportedDate}',
+              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0FDF4),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Modal Rate', style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                        Text(
+                          '₹${p.modalPrice.toInt()} / ${p.unit}',
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.primaryGreenDark),
+                        ),
+                        Text(
+                          'Min ₹${p.minPrice.toInt()} • Max ₹${p.maxPrice.toInt()}',
+                          style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Live Arrivals', style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                        Text(
+                          '${p.arrivalsQuintals} Quintals',
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+                        ),
+                        Text(
+                          p.mspPrice != null
+                              ? 'MSP: ₹${p.mspPrice!.toInt()} • FAQ <=${p.moistureFaqPct.toInt()}%'
+                              : 'Active lots: ${p.activeLotsCount}',
+                          style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (p.bestSellNote.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                p.bestSellNote,
+                style: const TextStyle(fontSize: 12, color: AppColors.textPrimary, height: 1.35),
+              ),
+            ],
+            const SizedBox(height: 16),
+            StitchButton(
+              text: 'Close Mandi Summary',
+              onPressed: () => Navigator.of(ctx).pop(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildMandiPricesSection(List<MandiPriceModel> prices) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -393,7 +508,7 @@ class _MyVillageScreenState extends ConsumerState<MyVillageScreen> {
         ),
         const SizedBox(height: 10),
         SizedBox(
-          height: 98,
+          height: 120,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: prices.length,
@@ -403,62 +518,69 @@ class _MyVillageScreenState extends ConsumerState<MyVillageScreen> {
               final isUp = p.trend == 'up';
               final isDown = p.trend == 'down';
 
-              return Container(
-                width: 175,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFE5E7EB)),
-                  boxShadow: const [
-                    BoxShadow(color: Color(0x06000000), blurRadius: 4, offset: Offset(0, 1)),
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            p.commodity,
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        Icon(
-                          isUp ? Icons.trending_up : (isDown ? Icons.trending_down : Icons.trending_flat),
-                          size: 16,
-                          color: isUp ? AppColors.success : (isDown ? AppColors.error : AppColors.textMuted),
-                        ),
-                      ],
-                    ),
-                    Text(
-                      p.market,
-                      style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          '₹${p.modalPrice.toInt()} / ${p.unit}',
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
-                        ),
-                        if (p.priceChange != 0)
-                          Text(
-                            '${isUp ? '+' : ''}₹${p.priceChange.toInt()}',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: isUp ? AppColors.success : AppColors.error,
+              return GestureDetector(
+                onTap: () => _showMandiDetailsSheet(context, p),
+                child: Container(
+                  width: 185,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFE5E7EB)),
+                    boxShadow: const [
+                      BoxShadow(color: Color(0x06000000), blurRadius: 4, offset: Offset(0, 1)),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              p.commodity,
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                      ],
-                    ),
-                  ],
+                          Icon(
+                            isUp ? Icons.trending_up : (isDown ? Icons.trending_down : Icons.trending_flat),
+                            size: 16,
+                            color: isUp ? AppColors.success : (isDown ? AppColors.error : AppColors.textMuted),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        '${p.market} • ${p.distanceKm.toInt()} km',
+                        style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            '₹${p.modalPrice.toInt()} / ${p.unit}',
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+                          ),
+                          if (p.priceChange != 0)
+                            Text(
+                              '${isUp ? '+' : ''}₹${p.priceChange.toInt()}',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: isUp ? AppColors.success : AppColors.error,
+                              ),
+                            ),
+                        ],
+                      ),
+                      Text(
+                        '${p.arrivalsQuintals > 0 ? '${p.arrivalsQuintals} qtl • ' : ''}${p.weighbridgeQueueMins}m wait',
+                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.primaryGreenDark),
+                      ),
+                    ],
+                  ),
                 ),
               );
             },

@@ -85,6 +85,28 @@ class MandiPriceOut(BaseModel):
     price_change: float = 0.0
     trend: str = "stable"  # up, down, stable
     reported_date: str
+    arrivals_quintals: int = 0
+    msp_price: Optional[float] = None
+    distance_km: float = 14.0
+    weighbridge_queue_mins: int = 20
+    weighbridge_status: str = "FAST_TRACK"  # FAST_TRACK, MODERATE, BUSY
+    active_lots_count: int = 0
+    moisture_faq_pct: float = 10.0
+    best_hub_badge: bool = False
+    best_sell_note: str = ""
+
+
+class MandiHubRecommendationOut(BaseModel):
+    commodity: str
+    quantity_quintals: float
+    recommended_market: str
+    modal_price_per_qtl: float
+    estimated_transport_per_qtl: float
+    estimated_net_realization: float
+    weighbridge_queue_mins: int
+    weighbridge_status: str
+    advisory: str
+    hubs_compared: List[MandiPriceOut] = Field(default_factory=list)
 
 
 class VillageFeedOut(BaseModel):
