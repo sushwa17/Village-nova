@@ -389,53 +389,87 @@ Guidelines:
                 ]
             )
 
-        # 4. Schemes & Financial Subsidies Query
-        if any(w in query for w in ["scheme", "schemes", "subsidy", "subsidies", "pm-kisan", "pmkisan", "rythu", "pension", "grant", "పథకం", "సబ్సిడీ"]):
+        # 4. Schemes & Financial Subsidies Query (Week 16 Deterministic Rule Engine)
+        if any(
+            w in query
+            for w in [
+                "scheme", "schemes", "subsidy", "subsidies", "pm-kisan", "pmkisan",
+                "rythu", "pension", "grant", "pmfby", "kcc", "epass", "పథకం", "సబ్సిడీ",
+            ]
+        ):
+            from app.schemas.scheme import ResidentEligibilityInput
+            from app.services.schemes import get_recommended_schemes
+
+            roles = resident_context.get("roles") or ["farmer"]
+            land_acres = float(resident_context.get("farm", {}).get("land_acres", 2.5))
+            water_src = resident_context.get("farm", {}).get("water_source", "borewell")
+            eval_profile = ResidentEligibilityInput(
+                user_id="ask_eval",
+                resident_name=resident_name,
+                village=village,
+                state="Telangana",
+                roles=roles,
+                land_acres=land_acres,
+                crop_name=crop_name,
+                water_source=water_src,
+            )
+            rec = get_recommended_schemes(eval_profile)
+            top_items = rec.recommended[:3]
+
             citations = [
                 SourceCitation(
                     title="Telangana Agriculture Department & PM-KISAN Central Registry",
                     source_type="govt_gazette",
-                    timestamp="Active Kharif 2026",
-                    url="https://pmkisan.gov.in/operational-guidelines"
+                    timestamp="Active 2026–27 Guidelines",
+                    url="https://pmkisan.gov.in",
                 )
             ]
             if grounded_chunks:
                 top_chunk = grounded_chunks[0]
-                citations.append(SourceCitation(
-                    title=top_chunk.document_title,
-                    source_type="govt_gazette",
-                    timestamp=top_chunk.published_date,
-                    url=top_chunk.official_url
-                ))
+                citations.append(
+                    SourceCitation(
+                        title=top_chunk.document_title,
+                        source_type="govt_gazette",
+                        timestamp=top_chunk.published_date,
+                        url=top_chunk.official_url,
+                    )
+                )
+
+            scheme_actions = [
+                ActionItem(
+                    id=f"scheme_{idx + 1}",
+                    title=f"🏛️ {s.title}: {s.benefit_summary.split('(')[0].strip()}",
+                    action_type="check_scheme",
+                    payload={"scheme_id": s.scheme_code, "status": s.eligibility_status},
+                )
+                for idx, s in enumerate(top_items)
+            ]
+            scheme_actions.append(
+                ActionItem(
+                    id="scheme_docs",
+                    title="📑 View required Aadhaar & Pattadar Passbook checklist",
+                    action_type="check_scheme",
+                    payload={"mode": "documents"},
+                )
+            )
+            why_line = (
+                top_items[0].why_recommended
+                if top_items
+                else "Evaluated deterministically against your village, role, and landholding."
+            )
 
             return AskResponsePayload(
-                message=f"Based on your profile as a farmer with 2.5 acres in {village}, you are eligible for the following active schemes:",
-                actions=[
-                    ActionItem(
-                        id="scheme_1",
-                        title="🏛️ PM-KISAN 17th Installment (₹2,000 Verified)",
-                        action_type="check_scheme",
-                        payload={"scheme_id": "pm_kisan"}
-                    ),
-                    ActionItem(
-                        id="scheme_2",
-                        title="🌾 Rythu Bharosa Fertilizer Subsidy at RBK",
-                        action_type="check_scheme",
-                        payload={"scheme_id": "rythu_bharosa"}
-                    ),
-                    ActionItem(
-                        id="scheme_3",
-                        title="📑 View required Aadhaar & Passbook checklist",
-                        action_type="check_scheme",
-                        payload={"mode": "documents"}
-                    ),
-                ],
-                why_advisory="Ananthagiri RBK distribution ends this Friday. Ensure your e-KYC is active on the portal.",
+                message=(
+                    f"Based on your deterministic profile ({', '.join(roles)}, {land_acres} acres {crop_name} in {village}), "
+                    f"you have {rec.eligible_count} Direct Eligible and {rec.potentially_eligible_count} Potentially Relevant schemes:"
+                ),
+                actions=scheme_actions,
+                why_advisory=f"Why matched: {why_line}. Required IDs: {', '.join(top_items[0].required_documents[:3]) if top_items else 'Aadhaar, Passbook'}.",
                 sources=citations,
                 follow_up_questions=[
-                    "Do you need help checking your bank Aadhaar seeding status?",
-                    "Would you like to apply for the Drip Irrigation 70% subsidy?"
-                ]
+                    "Which documents do I need for Telangana Rythu Bharosa?",
+                    "Am I eligible for the 70% Drip & Sprinkler Micro Irrigation subsidy?",
+                ],
             )
 
         # 5. Village Community Notices, Power Schedule & Emergency Bulletins (Week 15)

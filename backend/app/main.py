@@ -9,6 +9,7 @@ from app.api.v1.village import router as village_router
 from app.api.v1.farm import router as farm_router
 from app.api.v1.task import router as task_router
 from app.api.v1.knowledge import router as knowledge_router
+from app.api.v1.scheme import router as scheme_router
 from app.api.v1.village import village_alerts_router
 
 app = FastAPI(
@@ -39,6 +40,8 @@ app.include_router(village_alerts_router, prefix=settings.API_V1_PREFIX)
 app.include_router(farm_router, prefix=settings.API_V1_PREFIX)
 app.include_router(task_router, prefix=settings.API_V1_PREFIX)
 app.include_router(knowledge_router, prefix=settings.API_V1_PREFIX)
+app.include_router(scheme_router, prefix=settings.API_V1_PREFIX)
+app.include_router(scheme_router, prefix=settings.API_V1_PREFIX)
 
 
 @app.get("/")

@@ -8,6 +8,7 @@ import 'package:villagenova/features/home/presentation/screens/home_screen.dart'
 import 'package:villagenova/features/ask/presentation/screens/ask_screen.dart';
 import 'package:villagenova/features/space/presentation/screens/my_space_screen.dart';
 import 'package:villagenova/features/village/presentation/screens/my_village_screen.dart';
+import 'package:villagenova/features/schemes/presentation/screens/schemes_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -72,11 +73,9 @@ class _VillageNovaAppState extends State<VillageNovaApp> {
                   onOpenVillage: () => Navigator.of(homeContext).push(
                     MaterialPageRoute(builder: (_) => const MyVillageScreen()),
                   ),
-                  onOpenSchemes: () {
-                    ScaffoldMessenger.of(homeContext).showSnackBar(
-                      const SnackBar(content: Text('Schemes: PM-KISAN and PMFBY matches')),
-                    );
-                  },
+                  onOpenSchemes: () => Navigator.of(homeContext).push(
+                    MaterialPageRoute(builder: (_) => const SchemesScreen()),
+                  ),
                 ),
               ),
             ),

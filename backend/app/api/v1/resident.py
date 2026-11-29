@@ -137,6 +137,8 @@ async def complete_onboarding(
         "preferred_language": payload.preferred_language,
         "verified_badge": False,
         "roles": payload.roles,
+        "land_acres": float(payload.farm.land_acres) if payload.farm else 2.5,
+        "water_source": payload.farm.water_source if payload.farm else "borewell",
         "crop_name": payload.farm.main_crop if payload.farm else "Soybean",
         "crop_stage": "vegetative",
         "created_at": now,

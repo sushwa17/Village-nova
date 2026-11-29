@@ -239,9 +239,15 @@ async def execute_action_card(
         )
 
     elif action_type == "check_scheme":
+        res_ctx = await build_resident_context(current_user.user_id, db)
         res = await dispatcher.execute_tool(
             "check_scheme_eligibility",
-            {"land_acres": 2.5, "crop_name": "Soybean", "village": "Ananthagiri"}
+            {
+                "land_acres": float(res_ctx.get("farm", {}).get("land_acres", 2.5)),
+                "crop_name": res_ctx.get("crop", {}).get("crop_name", "Soybean"),
+                "village": res_ctx.get("village", "Ananthagiri"),
+                "roles": res_ctx.get("roles", ["farmer"]),
+            },
         )
         return APIResponse(
             data=ActionExecutionResponse(

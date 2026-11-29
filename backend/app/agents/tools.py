@@ -219,50 +219,22 @@ def get_pending_tasks(user_id: str) -> Dict[str, Any]:
 def check_scheme_eligibility(
     land_acres: float = 2.5,
     crop_name: str = "Soybean",
-    village: str = "Ananthagiri"
+    village: str = "Ananthagiri",
+    roles: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """
-    Evaluates government financial subsidies and input schemes for which the resident qualifies.
+    Week 16 Deterministic Scheme Matcher Tool:
+    Evaluates the 25-scheme Central & Telangana catalog against land size, crop, village,
+    and resident roles, explaining Why each scheme qualifies and listing required documents.
     """
-    eligible_schemes = [
-        {
-            "scheme_id": "pm_kisan",
-            "name": "PM-KISAN Samman Nidhi (17th Installment)",
-            "benefit_amount": "₹2,000 / tranche (₹6,000 / year)",
-            "status": "APPROVED_READY_FOR_DISBURSEMENT",
-            "eligibility_reason": f"Small & marginal farmer category ({land_acres} acres <= 5 acres threshold)",
-            "required_docs": ["Aadhaar linked to Bank", "Pattadar Passbook / Land Record", "e-KYC Completed"],
-            "disbursement_channel": "Direct Benefit Transfer (DBT) to Bank Account"
-        },
-        {
-            "scheme_id": "rythu_bharosa",
-            "name": "Telangana Rythu Bharosa Kharif 2026",
-            "benefit_amount": f"₹{int(land_acres * 5000):,} (₹5,000 / acre for {land_acres} acres)",
-            "status": "ACTIVE_APPLICATION_WINDOW",
-            "eligibility_reason": f"Cultivating active Kharif crop ({crop_name}) in {village}",
-            "required_docs": ["Pattadar Passbook No.", "Aadhaar Card", "Crop Sowing Declaration at Rythu Bharosa Kendra (RBK)"],
-            "deadline": "End of this month"
-        },
-        {
-            "scheme_id": "drip_subsidy",
-            "name": "Telangana Micro Irrigation Project (70% Subsidy)",
-            "benefit_amount": "70% subsidy on drip & sprinkler equipment",
-            "status": "OPEN_FOR_ENROLLMENT",
-            "eligibility_reason": f"Borewell water source registered with {land_acres} acres land",
-            "required_docs": ["Electricity Borewell Bill", "Soil & Water Test Report", "Land Title Deed"]
-        }
-    ]
+    from app.services.schemes import evaluate_schemes_for_tool
 
-    return {
-        "total_eligible_schemes": len(eligible_schemes),
-        "potential_annual_benefit": f"₹{int(6000 + (land_acres * 5000)):,}",
-        "resident_criteria_evaluated": {
-            "land_acres": land_acres,
-            "crop": crop_name,
-            "village": village
-        },
-        "schemes": eligible_schemes
-    }
+    return evaluate_schemes_for_tool(
+        land_acres=land_acres,
+        crop_name=crop_name,
+        village=village,
+        roles=roles,
+    )
 
 
 def execute_quick_farm_action(

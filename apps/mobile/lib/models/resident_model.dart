@@ -80,6 +80,8 @@ class HomeDashboardModel {
   final int completedTasks;
   final int totalTasks;
   final int progressPercentage;
+  final int villageUpdatesCount;
+  final int schemeMatchesCount;
 
   const HomeDashboardModel({
     required this.greeting,
@@ -93,6 +95,8 @@ class HomeDashboardModel {
     required this.completedTasks,
     required this.totalTasks,
     required this.progressPercentage,
+    this.villageUpdatesCount = 4,
+    this.schemeMatchesCount = 9,
   });
 
   factory HomeDashboardModel.fromJson(Map<String, dynamic> json) {
@@ -115,6 +119,8 @@ class HomeDashboardModel {
       completedTasks: progress['completed'] as int? ?? 1,
       totalTasks: progress['total'] as int? ?? 3,
       progressPercentage: progress['percentage'] as int? ?? 33,
+      villageUpdatesCount: json['village_updates_count'] as int? ?? 4,
+      schemeMatchesCount: json['scheme_matches_count'] as int? ?? 9,
     );
   }
 }

@@ -13,6 +13,8 @@ from app.schemas.home import HomeDashboardPayload, WeatherSummary, TodayActionIt
 from app.schemas.common import APIResponse
 from app.services.weather import get_localized_weather
 from app.services.golden_path import golden_path_service
+from app.schemas.scheme import ResidentEligibilityInput
+from app.services.schemes import get_recommended_schemes
 
 router = APIRouter(prefix="/home", tags=["Home Dashboard"])
 
@@ -115,6 +117,27 @@ async def get_home_dashboard(
         advisory=f"{loc_weather.advisory} (Best spray window: {loc_weather.best_spray_window})",
     )
 
+    roles_list = (
+        [r.role for r in getattr(profile, "roles", [])]
+        if profile and getattr(profile, "roles", None)
+        else (demo_profile.get("roles", ["farmer"]) if demo_profile else ["farmer"])
+    )
+    land_acres = (
+        float(profile.farms[0].land_acres)
+        if profile and profile.farms
+        else float(demo_profile.get("land_acres", 2.5) if demo_profile else 2.5)
+    )
+    scheme_rec = get_recommended_schemes(
+        ResidentEligibilityInput(
+            user_id=str(current_user.user_id),
+            resident_name=name,
+            village=village_name,
+            roles=roles_list or ["farmer"],
+            land_acres=land_acres,
+            crop_name=crop_name,
+        )
+    )
+
     payload = HomeDashboardPayload(
         greeting=f"Good morning, {name} 👋",
         resident_name=name,
@@ -123,8 +146,8 @@ async def get_home_dashboard(
         weather=weather,
         today_actions=actions,
         progress=progress,
-        village_updates_count=3,
-        scheme_matches_count=2,
+        village_updates_count=4,
+        scheme_matches_count=scheme_rec.eligible_count,
     )
 
     return APIResponse(data=payload)

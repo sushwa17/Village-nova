@@ -10,7 +10,7 @@ class HomeScreen extends ConsumerStatefulWidget {
   final Future<void> Function() onOpenAskAI;
   final Future<void> Function() onOpenMySpace;
   final Future<void> Function() onOpenVillage;
-  final VoidCallback onOpenSchemes;
+  final Future<void> Function() onOpenSchemes;
 
   const HomeScreen({
     super.key,
@@ -93,7 +93,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             await widget.onOpenVillage();
             if (mounted) setState(() => _navIndex = 0);
           } else if (index == 3) {
-            widget.onOpenSchemes();
+            await widget.onOpenSchemes();
             if (mounted) setState(() => _navIndex = 0);
           }
         },
@@ -556,20 +556,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Widget _buildCommunityAndSchemeCards() {
+    final dashboard = ref.read(homeProvider).dashboard;
+    final updatesCnt = dashboard?.villageUpdatesCount ?? 4;
+    final schemesCnt = dashboard?.schemeMatchesCount ?? 9;
+
     return Row(
       children: [
         Expanded(
           child: StitchCard(
             onTap: widget.onOpenVillage,
             padding: const EdgeInsets.all(14),
-            child: const Column(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.campaign_outlined, color: AppColors.warning, size: 28),
-                SizedBox(height: 8),
-                Text('My Village', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                SizedBox(height: 4),
-                Text('3 new panchayat updates', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                const Icon(Icons.campaign_outlined, color: AppColors.warning, size: 28),
+                const SizedBox(height: 8),
+                const Text('My Village', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                Text('$updatesCnt verified updates', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
               ],
             ),
           ),
@@ -579,14 +583,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           child: StitchCard(
             onTap: widget.onOpenSchemes,
             padding: const EdgeInsets.all(14),
-            child: const Column(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.stars_outlined, color: AppColors.primaryGreen, size: 28),
-                SizedBox(height: 8),
-                Text('Schemes', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                SizedBox(height: 4),
-                Text('2 schemes match your profile', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                const Icon(Icons.stars_outlined, color: AppColors.primaryGreen, size: 28),
+                const SizedBox(height: 8),
+                const Text('Schemes', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                Text('$schemesCnt schemes match your profile', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
               ],
             ),
           ),
