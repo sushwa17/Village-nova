@@ -21,8 +21,51 @@ class VillageUpdateOut(VillageUpdateBase):
     village_id: str
     is_verified: bool = True
     created_at: datetime
+    summary_short: Optional[str] = None
+    localized_summary: Optional[str] = None
+    action_bullets: List[str] = Field(default_factory=list)
+    deadline_label: Optional[str] = None
+    push_dispatched: bool = False
+    push_channel: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class BulletinSummarizeRequest(BaseModel):
+    title: str = Field(..., max_length=255)
+    content: str = Field(..., min_length=10)
+    category: str = Field(default="panchayat")
+    language: str = Field(default="en")
+    is_emergency: bool = False
+
+
+class BulletinSummaryOut(BaseModel):
+    summary_short: str
+    localized_summary: str
+    key_action_bullets: List[str] = Field(default_factory=list)
+    required_documents: List[str] = Field(default_factory=list)
+    deadline_label: Optional[str] = None
+    emergency_push_recommended: bool = False
+    language: str = "en"
+
+
+class EmergencyDispatchReceiptOut(BaseModel):
+    bulletin_id: str
+    village_id: str
+    realtime_topic: str
+    dispatched_at: datetime
+    estimated_residents_reached: int = 420
+    priority: str = "HIGH"
+    banner_headline: str
+
+
+class RealtimeAlertStatusOut(BaseModel):
+    village_id: str
+    realtime_channel: str
+    supabase_table: str = "village_updates"
+    active_emergencies_count: int = 0
+    latest_emergency_title: Optional[str] = None
+    subscription_status: str = "ACTIVE"
 
 
 class WeatherHourOut(BaseModel):

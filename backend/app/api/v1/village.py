@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from typing import List, Optional
@@ -17,12 +17,22 @@ from app.schemas.village import (
     MandiPriceOut,
     MandiHubRecommendationOut,
     VillageFeedOut,
+    BulletinSummarizeRequest,
+    BulletinSummaryOut,
+    EmergencyDispatchReceiptOut,
+    RealtimeAlertStatusOut,
 )
 from app.schemas.common import APIResponse
+from app.services.bulletin_ai import (
+    build_emergency_dispatch_receipt,
+    enrich_bulletin_dict,
+    summarize_government_order,
+)
 from app.services.weather import get_localized_weather, get_dynamic_spray_advisory
 from app.services.mandi import get_agmarknet_mandi_prices, recommend_best_mandi_hub
 
 router = APIRouter(prefix="/villages", tags=["Villages"])
+village_alerts_router = APIRouter(prefix="/village", tags=["My Village Alerts"])
 
 # Curated rural Telangana / Central India default demo villages
 DEFAULT_VILLAGES = [
@@ -114,6 +124,18 @@ _DEMO_BULLETINS: List[dict] = [
         "is_verified": True,
         "created_at": datetime.now(timezone.utc) - timedelta(days=1),
     },
+    {
+        "id": "bul_004",
+        "village_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        "title": "🎓 NSP & Telangana Post-Matric Scholarship Biometric e-KYC",
+        "content": "High school and degree students must complete Aadhaar biometric verification and upload bonafide certificate & bank passbook at MeeSeva / Mandal Education Office before Friday 5 PM.",
+        "category": "education",
+        "is_emergency": False,
+        "author_name": "Mandal Education Officer (MEO)",
+        "author_role": "School Education Department",
+        "is_verified": True,
+        "created_at": datetime.now(timezone.utc) - timedelta(days=2),
+    },
 ]
 
 
@@ -178,6 +200,104 @@ async def list_villages(
     )
 
 
+async def _list_bulletins_for_village(
+    village_id: str,
+    category: Optional[str] = None,
+    is_emergency: Optional[bool] = None,
+    verified_only: bool = False,
+    db: Optional[AsyncSession] = None,
+) -> List[VillageUpdateOut]:
+    bulletins_raw: List[dict] = []
+    if db:
+        try:
+            stmt = select(VillageUpdate).order_by(VillageUpdate.created_at.desc())
+            res = await db.execute(stmt)
+            records = res.scalars().all()
+            if records:
+                for r in records:
+                    bulletins_raw.append({
+                        "id": str(r.id),
+                        "village_id": str(r.village_id),
+                        "title": r.title,
+                        "content": r.content,
+                        "category": r.category,
+                        "is_emergency": r.is_emergency,
+                        "author_name": getattr(r, "author_name", None) or "Panchayat Secretary",
+                        "author_role": getattr(r, "author_role", None) or "Gram Panchayat Admin",
+                        "is_verified": r.is_verified,
+                        "created_at": r.created_at,
+                    })
+        except Exception:
+            bulletins_raw = []
+
+    if not bulletins_raw:
+        bulletins_raw = list(_DEMO_BULLETINS)
+
+    items = [VillageUpdateOut(**enrich_bulletin_dict(b)) for b in bulletins_raw]
+    if category and category.lower() != "all":
+        cat_low = category.lower()
+        if cat_low == "emergency":
+            items = [b for b in items if b.is_emergency or b.category.lower() == "emergency"]
+        else:
+            items = [b for b in items if b.category.lower() == cat_low]
+    if is_emergency is not None:
+        items = [b for b in items if b.is_emergency == is_emergency]
+    if verified_only:
+        items = [b for b in items if b.is_verified]
+    return items
+
+
+async def _create_bulletin_for_village(
+    village_id: str,
+    bulletin_in: VillageUpdateCreate,
+    db: Optional[AsyncSession] = None,
+) -> VillageUpdateOut:
+    now = datetime.now(timezone.utc)
+    new_id = f"bul_{uuid.uuid4().hex[:8]}"
+
+    raw_dict = {
+        "id": new_id,
+        "village_id": village_id,
+        "title": bulletin_in.title,
+        "content": bulletin_in.content,
+        "category": bulletin_in.category,
+        "is_emergency": bulletin_in.is_emergency,
+        "author_name": bulletin_in.author_name or "Community Contributor",
+        "author_role": bulletin_in.author_role or "Resident Contributor",
+        "is_verified": True,
+        "created_at": now,
+    }
+    enriched = enrich_bulletin_dict(raw_dict)
+    _DEMO_BULLETINS.insert(0, enriched)
+
+    if db:
+        try:
+            rec = VillageUpdate(
+                village_id=uuid.UUID(village_id) if len(village_id) == 36 else DEFAULT_VILLAGES[0]["id"],
+                title=bulletin_in.title,
+                content=bulletin_in.content,
+                category=bulletin_in.category,
+                is_emergency=bulletin_in.is_emergency,
+                is_verified=True,
+                author_name=enriched["author_name"],
+                author_role=enriched["author_role"],
+                summary_en=enriched.get("summary_short"),
+                summary_te=enriched.get("localized_summary"),
+                deadline_label=enriched.get("deadline_label"),
+                alert_priority="critical" if bulletin_in.is_emergency else "normal",
+                push_dispatched_at=now if bulletin_in.is_emergency else None,
+                created_at=now,
+            )
+            db.add(rec)
+            await db.commit()
+            await db.refresh(rec)
+            enriched["id"] = str(rec.id)
+        except Exception:
+            pass
+
+    return VillageUpdateOut(**enriched)
+
+
 @router.get("/{village_id}/feed", response_model=APIResponse[VillageFeedOut])
 async def get_village_feed(
     village_id: str,
@@ -185,41 +305,12 @@ async def get_village_feed(
 ):
     """
     Consolidated Village Feed: Combines Hyperlocal Weather + Spray Triggers, APMC Mandi rates,
-    and official Panchayat/KVK bulletins.
+    and verified official Panchayat/Education/Agriculture/Health bulletins.
     """
     v_name, mandal, district = _resolve_village_metadata(village_id)
     weather = await get_localized_weather(village_name=v_name)
     mandi = _get_demo_mandi_prices()
-
-    # Query DB bulletins if available, else in-memory demo bulletins
-    bulletins_out: List[VillageUpdateOut] = []
-    if db:
-        try:
-            stmt = select(VillageUpdate).order_by(VillageUpdate.created_at.desc())
-            res = await db.execute(stmt)
-            records = res.scalars().all()
-            if records:
-                bulletins_out = [
-                    VillageUpdateOut(
-                        id=str(r.id),
-                        village_id=str(r.village_id),
-                        title=r.title,
-                        content=r.content,
-                        category=r.category,
-                        is_emergency=r.is_emergency,
-                        author_name="Panchayat Secretary",
-                        author_role="Gram Panchayat Admin",
-                        is_verified=r.is_verified,
-                        created_at=r.created_at,
-                    )
-                    for r in records
-                ]
-        except Exception:
-            bulletins_out = []
-
-    if not bulletins_out:
-        bulletins_out = [VillageUpdateOut(**b) for b in _DEMO_BULLETINS]
-
+    bulletins_out = await _list_bulletins_for_village(village_id=village_id, db=db)
     emergency_count = sum(1 for b in bulletins_out if b.is_emergency)
 
     feed = VillageFeedOut(
@@ -242,20 +333,21 @@ async def get_village_feed(
 @router.get("/{village_id}/bulletins", response_model=APIResponse[List[VillageUpdateOut]])
 async def get_village_bulletins(
     village_id: str,
-    category: Optional[str] = Query(None, description="Filter by category: panchayat, agriculture, health, emergency"),
+    category: Optional[str] = Query(None, description="Filter by category: panchayat, agriculture, education, health, emergency"),
     is_emergency: Optional[bool] = Query(None, description="Filter for urgent/emergency alerts only"),
+    verified_only: bool = Query(False, description="Only return verified official notices"),
     db: AsyncSession = Depends(get_db),
 ):
     """
     List verified announcements, bulletins, and emergency broadcasts for a village.
     """
-    bulletins = [VillageUpdateOut(**b) for b in _DEMO_BULLETINS]
-
-    if category:
-        bulletins = [b for b in bulletins if b.category.lower() == category.lower()]
-    if is_emergency is not None:
-        bulletins = [b for b in bulletins if b.is_emergency == is_emergency]
-
+    bulletins = await _list_bulletins_for_village(
+        village_id=village_id,
+        category=category,
+        is_emergency=is_emergency,
+        verified_only=verified_only,
+        db=db,
+    )
     return APIResponse(
         message="Bulletins fetched successfully",
         data=bulletins,
@@ -269,48 +361,58 @@ async def post_village_bulletin(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Post a verified bulletin, notice, or advisory to the village community board.
+    Post a verified bulletin, notice, or emergency advisory to the village community board.
     """
-    now = datetime.now(timezone.utc)
-    new_id = f"bul_{uuid.uuid4().hex[:8]}"
-
-    item_dict = {
-        "id": new_id,
-        "village_id": village_id,
-        "title": bulletin_in.title,
-        "content": bulletin_in.content,
-        "category": bulletin_in.category,
-        "is_emergency": bulletin_in.is_emergency,
-        "author_name": bulletin_in.author_name or "Community Contributor",
-        "author_role": bulletin_in.author_role or "Resident Contributor",
-        "is_verified": True,
-        "created_at": now,
-    }
-
-    _DEMO_BULLETINS.insert(0, item_dict)
-
-    if db:
-        try:
-            rec = VillageUpdate(
-                village_id=uuid.UUID(village_id) if len(village_id) == 36 else DEFAULT_VILLAGES[0]["id"],
-                title=bulletin_in.title,
-                content=bulletin_in.content,
-                category=bulletin_in.category,
-                is_emergency=bulletin_in.is_emergency,
-                is_verified=True,
-                created_at=now,
-            )
-            db.add(rec)
-            await db.commit()
-            await db.refresh(rec)
-            item_dict["id"] = str(rec.id)
-        except Exception:
-            pass
-
-    return APIResponse(
-        message="Bulletin posted successfully",
-        data=VillageUpdateOut(**item_dict),
+    created = await _create_bulletin_for_village(village_id=village_id, bulletin_in=bulletin_in, db=db)
+    msg = (
+        "Emergency broadcast published and Supabase Realtime alert dispatched"
+        if created.is_emergency
+        else "Bulletin posted successfully"
     )
+    return APIResponse(message=msg, data=created)
+
+
+@router.post("/{village_id}/bulletins/summarize", response_model=APIResponse[BulletinSummaryOut])
+async def summarize_village_bulletin_text(
+    village_id: str,
+    payload: BulletinSummarizeRequest,
+):
+    """
+    AI Summarizer for long Panchayat Government Orders (GOs) and circulars.
+    """
+    summary = summarize_government_order(
+        title=payload.title,
+        content=payload.content,
+        category=payload.category,
+        language=payload.language,
+        is_emergency=payload.is_emergency,
+    )
+    return APIResponse(message="Government order summarized successfully", data=summary)
+
+
+@router.post("/{village_id}/bulletins/{bulletin_id}/summarize", response_model=APIResponse[BulletinSummaryOut])
+async def summarize_existing_bulletin(
+    village_id: str,
+    bulletin_id: str,
+    language: str = Query("te", description="Target language code: en, te, hi"),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Generates an instant plain-language & localized AI summary for an existing bulletin card.
+    """
+    bulletins = await _list_bulletins_for_village(village_id=village_id, db=db)
+    target = next((b for b in bulletins if b.id == bulletin_id), None)
+    if not target:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bulletin not found")
+
+    summary = summarize_government_order(
+        title=target.title,
+        content=target.content,
+        category=target.category,
+        language=language,
+        is_emergency=target.is_emergency,
+    )
+    return APIResponse(message="Bulletin summarized successfully", data=summary)
 
 
 @router.get("/{village_id}/weather", response_model=APIResponse[VillageWeatherOut])
@@ -395,3 +497,100 @@ async def recommend_village_mandi_hub(
         message="Best mandi sell hub computed successfully",
         data=rec,
     )
+
+
+# ---------------------------------------------------------------------------
+# Week 15 Singular /v1/village/* Contracted Community & Verified Alerts Routes
+# ---------------------------------------------------------------------------
+
+
+@village_alerts_router.get("/updates", response_model=APIResponse[List[VillageUpdateOut]])
+async def list_village_updates(
+    village_id: str = Query("3fa85f64-5717-4562-b3fc-2c963f66afa6", description="Resident village UUID"),
+    category: Optional[str] = Query(None, description="Filter by category: panchayat, agriculture, education, health, emergency"),
+    is_emergency: Optional[bool] = Query(None, description="Filter for emergency broadcasts only"),
+    verified_only: bool = Query(False, description="Return verified notices only"),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Week 15 Official Endpoint: Returns village updates with category filtering and AI digest metadata.
+    """
+    updates = await _list_bulletins_for_village(
+        village_id=village_id,
+        category=category,
+        is_emergency=is_emergency,
+        verified_only=verified_only,
+        db=db,
+    )
+    return APIResponse(message="Village updates fetched successfully", data=updates)
+
+
+@village_alerts_router.post("/updates", response_model=APIResponse[VillageUpdateOut], status_code=status.HTTP_201_CREATED)
+async def create_village_update(
+    bulletin_in: VillageUpdateCreate,
+    village_id: str = Query("3fa85f64-5717-4562-b3fc-2c963f66afa6", description="Resident village UUID"),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Publishes a village update and activates emergency push dispatch when is_emergency=True.
+    """
+    created = await _create_bulletin_for_village(village_id=village_id, bulletin_in=bulletin_in, db=db)
+    return APIResponse(message="Village update published successfully", data=created)
+
+
+@village_alerts_router.post("/updates/summarize", response_model=APIResponse[BulletinSummaryOut])
+async def summarize_government_order_endpoint(payload: BulletinSummarizeRequest):
+    """
+    Team C Week 15 AI Summarizer: Translates long Panchayat GOs into local action bullets & deadlines.
+    """
+    summary = summarize_government_order(
+        title=payload.title,
+        content=payload.content,
+        category=payload.category,
+        language=payload.language,
+        is_emergency=payload.is_emergency,
+    )
+    return APIResponse(message="Government order summarized successfully", data=summary)
+
+
+@village_alerts_router.post("/updates/{bulletin_id}/emergency-dispatch", response_model=APIResponse[EmergencyDispatchReceiptOut])
+async def trigger_emergency_push_dispatch(
+    bulletin_id: str,
+    village_id: str = Query("3fa85f64-5717-4562-b3fc-2c963f66afa6", description="Target village UUID"),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Dispatches an emergency Realtime + push broadcast receipt for an urgent Panchayat alert.
+    """
+    bulletins = await _list_bulletins_for_village(village_id=village_id, db=db)
+    target = next((b for b in bulletins if b.id == bulletin_id), None)
+    if not target:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bulletin not found")
+
+    receipt = build_emergency_dispatch_receipt(
+        bulletin_id=target.id,
+        village_id=village_id,
+        title=target.title,
+        category=target.category,
+    )
+    return APIResponse(message="Emergency alert dispatched via Supabase Realtime channel", data=receipt)
+
+
+@village_alerts_router.get("/alerts/realtime-status", response_model=APIResponse[RealtimeAlertStatusOut])
+async def get_village_realtime_status(
+    village_id: str = Query("3fa85f64-5717-4562-b3fc-2c963f66afa6", description="Resident village UUID"),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Returns Supabase Realtime channel subscription metadata and active emergency alerts count.
+    """
+    bulletins = await _list_bulletins_for_village(village_id=village_id, db=db)
+    emergencies = [b for b in bulletins if b.is_emergency]
+    status_out = RealtimeAlertStatusOut(
+        village_id=village_id,
+        realtime_channel=f"realtime:public:village_updates:village_id=eq.{village_id}",
+        active_emergencies_count=len(emergencies),
+        latest_emergency_title=emergencies[0].title if emergencies else None,
+        subscription_status="ACTIVE",
+    )
+    return APIResponse(message="Realtime alert channel status active", data=status_out)

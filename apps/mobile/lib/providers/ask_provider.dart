@@ -101,13 +101,32 @@ class AskNotifier extends StateNotifier<AskState> {
             messages: [
               ChatMessageItem(
                 isUser: false,
-                text: 'Good morning Ravi! 👋 I am your VillageNova companion. What would you like guidance on today?',
+                text:
+                    'Good morning ${ref.read(authProvider).resident?.fullName ?? 'Ravi'}! 👋 I am your VillageNova companion. What would you like guidance on today?',
                 actions: [],
                 sources: [],
               ),
             ],
           ),
+        ) {
+    ref.listen<AuthState>(authProvider, (prev, next) {
+      final newName = next.resident?.fullName;
+      if (newName != null &&
+          newName.isNotEmpty &&
+          state.conversationId == 'conv_init' &&
+          state.messages.length == 1 &&
+          !state.messages.first.isUser) {
+        state = state.copyWith(
+          messages: [
+            state.messages.first.copyWith(
+              text:
+                  'Good morning $newName! 👋 I am your VillageNova companion. What would you like guidance on today?',
+            ),
+          ],
         );
+      }
+    });
+  }
 
   void toggleOfflineMode(bool offline) {
     state = state.copyWith(isOffline: offline);

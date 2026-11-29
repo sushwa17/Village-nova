@@ -253,6 +253,22 @@ async def execute_action_card(
             )
         )
 
+    elif action_type == "view_bulletin":
+        cat = payload.get("category")
+        res = await dispatcher.execute_tool(
+            "get_village_updates",
+            {"category": cat, "language": "en"}
+        )
+        return APIResponse(
+            data=ActionExecutionResponse(
+                action_id=action_req.action_id,
+                action_type=action_type,
+                feedback_message="Fetched verified Gram Panchayat & community broadcasts.",
+                action_status="retrieved",
+                result_data=res.data or {}
+            )
+        )
+
     elif action_type == "photo_observation":
         return APIResponse(
             data=ActionExecutionResponse(

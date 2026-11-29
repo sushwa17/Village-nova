@@ -174,6 +174,12 @@ class VillageUpdateModel {
   final String authorName;
   final String authorRole;
   final String createdAt;
+  final String? summaryShort;
+  final String? localizedSummary;
+  final List<String> actionBullets;
+  final String? deadlineLabel;
+  final bool pushDispatched;
+  final String? pushChannel;
 
   const VillageUpdateModel({
     required this.id,
@@ -186,6 +192,12 @@ class VillageUpdateModel {
     required this.authorName,
     required this.authorRole,
     required this.createdAt,
+    this.summaryShort,
+    this.localizedSummary,
+    this.actionBullets = const [],
+    this.deadlineLabel,
+    this.pushDispatched = false,
+    this.pushChannel,
   });
 
   factory VillageUpdateModel.fromJson(Map<String, dynamic> json) {
@@ -200,6 +212,15 @@ class VillageUpdateModel {
       authorName: json['author_name'] as String? ?? 'Gram Panchayat',
       authorRole: json['author_role'] as String? ?? 'Admin',
       createdAt: json['created_at'] as String? ?? '',
+      summaryShort: json['summary_short'] as String?,
+      localizedSummary: json['localized_summary'] as String?,
+      actionBullets: (json['action_bullets'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const [],
+      deadlineLabel: json['deadline_label'] as String?,
+      pushDispatched: json['push_dispatched'] as bool? ?? false,
+      pushChannel: json['push_channel'] as String?,
     );
   }
 }

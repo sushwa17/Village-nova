@@ -331,6 +331,65 @@ def diagnose_crop_leaf(
     return result.model_dump(mode="json")
 
 
+def get_village_updates(
+    category: Optional[str] = None,
+    language: str = "en",
+) -> Dict[str, Any]:
+    """
+    Fetches verified Panchayat, Agriculture, Education, Health, and Emergency bulletins
+    for the resident's village alongside AI summaries.
+    """
+    from app.api.v1.village import _DEMO_BULLETINS
+    from app.services.bulletin_ai import enrich_bulletin_dict
+
+    rows = [enrich_bulletin_dict(b, default_lang=language) for b in _DEMO_BULLETINS]
+    if category and category.lower() != "all":
+        cat_low = category.lower()
+        if cat_low == "emergency":
+            rows = [r for r in rows if r.get("is_emergency") or r.get("category", "").lower() == "emergency"]
+        else:
+            rows = [r for r in rows if r.get("category", "").lower() == cat_low]
+
+    return {
+        "total_updates": len(rows),
+        "emergency_count": sum(1 for r in rows if r.get("is_emergency")),
+        "updates": [
+            {
+                "id": r["id"],
+                "title": r["title"],
+                "category": r["category"],
+                "is_emergency": r["is_emergency"],
+                "is_verified": r["is_verified"],
+                "summary_short": r.get("summary_short"),
+                "localized_summary": r.get("localized_summary"),
+                "deadline_label": r.get("deadline_label"),
+                "author_name": r.get("author_name"),
+            }
+            for r in rows[:5]
+        ],
+    }
+
+
+def summarize_village_notice(
+    title: str,
+    content: str,
+    category: str = "panchayat",
+    language: str = "te",
+) -> Dict[str, Any]:
+    """
+    Summarizes a Panchayat Government Order (GO) or rural announcement into short bullets,
+    required documents, and localized Telugu/Hindi/English output.
+    """
+    from app.services.bulletin_ai import summarize_government_order
+    summary = summarize_government_order(
+        title=title,
+        content=content,
+        category=category,
+        language=language,
+    )
+    return summary.model_dump(mode="json")
+
+
 # Tool Declarations Manifest for Gemini and Dispatcher
 TOOL_MANIFEST: List[Dict[str, Any]] = [
     {
@@ -456,5 +515,33 @@ TOOL_MANIFEST: List[Dict[str, Any]] = [
             "required": ["village"]
         },
         "callable": evaluate_spray_window
+    },
+    {
+        "name": "get_village_updates",
+        "description": "Retrieve verified Gram Panchayat, agriculture, education scholarship, health camp, and emergency alerts for the village.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "category": {"type": "string", "description": "Optional filter: all, panchayat, agriculture, education, health, emergency"},
+                "language": {"type": "string", "description": "Resident language code (en, te, hi)"}
+            },
+            "required": []
+        },
+        "callable": get_village_updates
+    },
+    {
+        "name": "summarize_village_notice",
+        "description": "Summarize a long Panchayat Government Order (GO) or notice into simple localized action bullets and document checklists.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "description": "Notice title"},
+                "content": {"type": "string", "description": "Full text of the government order or notice"},
+                "category": {"type": "string", "description": "Category (panchayat, agriculture, education, health)"},
+                "language": {"type": "string", "description": "Target summary language (en, te, hi)"}
+            },
+            "required": ["title", "content"]
+        },
+        "callable": summarize_village_notice
     }
 ]

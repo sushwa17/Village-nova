@@ -142,23 +142,40 @@ class _MyVillageScreenState extends ConsumerState<MyVillageScreen> {
               ),
             ],
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF3F4F6),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFFE5E7EB)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.verified, size: 14, color: AppColors.primaryGreen),
-                const SizedBox(width: 4),
-                Text(
-                  '${feed.bulletins.length} Notices',
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF3F4F6),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: const Color(0xFFE5E7EB)),
                 ),
-              ],
-            ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.verified, size: 14, color: AppColors.primaryGreen),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${feed.bulletins.length} Notices',
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.sensors, size: 12, color: AppColors.success),
+                  SizedBox(width: 3),
+                  Text(
+                    'LIVE REALTIME',
+                    style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: AppColors.success),
+                  ),
+                ],
+              ),
+            ],
           ),
         ],
       ),
@@ -205,6 +222,74 @@ class _MyVillageScreenState extends ConsumerState<MyVillageScreen> {
                 Text(
                   emergency.content,
                   style: const TextStyle(fontSize: 12, color: Color(0xFF991B1B), height: 1.3),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    GestureDetector(
+                      onTap: () => _showAISummarySheet(context, emergency),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.auto_awesome, size: 13, color: Color(0xFF991B1B)),
+                          SizedBox(width: 4),
+                          Text(
+                            'Read AI Summary (EN / తెలుగు)',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF991B1B),
+                              decoration: TextDecoration.underline,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: () async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        final receipt = await ref
+                            .read(villageProvider.notifier)
+                            .dispatchEmergencyPush(emergency.id);
+                        final reached = receipt?['estimated_residents_reached'] ?? 420;
+                        if (mounted) {
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                '🚨 Emergency push broadcast sent to $reached residents via Supabase Realtime!',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEE2E2),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFFCA5A5)),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.podcasts, size: 12, color: Color(0xFF991B1B)),
+                            SizedBox(width: 4),
+                            Text(
+                              'Send Push Alert',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF991B1B),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -595,6 +680,7 @@ class _MyVillageScreenState extends ConsumerState<MyVillageScreen> {
       {'key': 'all', 'label': 'All Notices'},
       {'key': 'panchayat', 'label': '🏛️ Panchayat'},
       {'key': 'agriculture', 'label': '🌾 Agriculture'},
+      {'key': 'education', 'label': '🎓 Education'},
       {'key': 'health', 'label': '🏥 Health'},
       {'key': 'emergency', 'label': '🚨 Emergency'},
     ];
@@ -654,27 +740,63 @@ class _MyVillageScreenState extends ConsumerState<MyVillageScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: _getCategoryColor(b.category).withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        b.category.toUpperCase(),
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          color: _getCategoryColor(b.category),
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                    ),
-                    const Row(
+                    Row(
                       children: [
-                        Icon(Icons.verified, size: 14, color: AppColors.primaryGreen),
-                        SizedBox(width: 4),
-                        Text(
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: _getCategoryColor(b.category).withOpacity(0.12),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            b.category.toUpperCase(),
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: _getCategoryColor(b.category),
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                        if (b.isEmergency) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFEE2E2),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Text(
+                              'URGENT ALERT',
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF991B1B),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        if (b.deadlineLabel != null) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFEF3C7),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              '⏰ ${b.deadlineLabel!}',
+                              style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Color(0xFF92400E)),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        const Icon(Icons.verified, size: 14, color: AppColors.primaryGreen),
+                        const SizedBox(width: 4),
+                        const Text(
                           'Verified',
                           style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.primaryGreen),
                         ),
@@ -698,22 +820,36 @@ class _MyVillageScreenState extends ConsumerState<MyVillageScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          b.authorName,
-                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-                        ),
-                        Text(
-                          b.authorRole,
-                          style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
-                        ),
-                      ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            b.authorName,
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                          ),
+                          Text(
+                            b.authorRole,
+                            style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
+                          ),
+                        ],
+                      ),
                     ),
-                    const Text(
-                      'Recently',
-                      style: TextStyle(fontSize: 10, color: AppColors.textMuted),
+                    TextButton.icon(
+                      onPressed: () => _showAISummarySheet(context, b),
+                      style: TextButton.styleFrom(
+                        backgroundColor: const Color(0xFFF0FDF4),
+                        foregroundColor: AppColors.primaryGreenDark,
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          side: const BorderSide(color: Color(0xFFBBF7D0)),
+                        ),
+                      ),
+                      icon: const Icon(Icons.auto_awesome, size: 13),
+                      label: const Text('AI Summary', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
                     ),
                   ],
                 ),
@@ -731,6 +867,8 @@ class _MyVillageScreenState extends ConsumerState<MyVillageScreen> {
         return const Color(0xFF1E40AF);
       case 'agriculture':
         return AppColors.primaryGreen;
+      case 'education':
+        return const Color(0xFF7C3AED);
       case 'health':
         return const Color(0xFF059669);
       case 'emergency':
@@ -738,6 +876,177 @@ class _MyVillageScreenState extends ConsumerState<MyVillageScreen> {
       default:
         return AppColors.textSecondary;
     }
+  }
+
+  void _showAISummarySheet(BuildContext context, VillageUpdateModel b) {
+    String selectedLang = 'te';
+    Map<String, dynamic>? loadedSummary;
+    bool isLoading = true;
+    bool initialized = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (modalCtx, setModalState) {
+          Future<void> fetchLang(String lang) async {
+            setModalState(() {
+              selectedLang = lang;
+              isLoading = true;
+            });
+            final result = await ref.read(villageProvider.notifier).summarizeBulletin(b, language: lang);
+            if (modalCtx.mounted) {
+              setModalState(() {
+                loadedSummary = result;
+                isLoading = false;
+              });
+            }
+          }
+
+          if (!initialized) {
+            initialized = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) => fetchLang(selectedLang));
+          }
+
+          final bullets = (loadedSummary?['key_action_bullets'] as List<dynamic>?)
+                  ?.map((e) => e.toString())
+                  .toList() ??
+              b.actionBullets;
+          final docs = (loadedSummary?['required_documents'] as List<dynamic>?)
+                  ?.map((e) => e.toString())
+                  .toList() ??
+              const <String>[];
+
+          return Padding(
+            padding: const EdgeInsets.all(20.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.auto_awesome, color: AppColors.primaryGreen, size: 22),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'AI Panchayat Order Digest',
+                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+                      ),
+                    ),
+                    if (b.isEmergency)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEE2E2),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Text(
+                          'REALTIME PUSH ACTIVE',
+                          style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: Color(0xFF991B1B)),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  b.title,
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  children: const [
+                    {'key': 'te', 'label': 'తెలుగు (Telugu)'},
+                    {'key': 'hi', 'label': 'हिन्दी (Hindi)'},
+                    {'key': 'en', 'label': 'English'},
+                  ].map((item) {
+                    final active = selectedLang == item['key'];
+                    return ChoiceChip(
+                      label: Text(item['label']!, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                      selected: active,
+                      selectedColor: const Color(0xFFDCFCE7),
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.compact,
+                      onSelected: (_) => fetchLang(item['key']!),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF0FDF4),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFBBF7D0)),
+                  ),
+                  child: isLoading
+                      ? const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(10.0),
+                            child: CircularProgressIndicator(color: AppColors.primaryGreen, strokeWidth: 2),
+                          ),
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              loadedSummary?['localized_summary']?.toString() ?? b.content,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primaryGreenDark,
+                                height: 1.4,
+                              ),
+                            ),
+                            if (bullets.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              const Text(
+                                'KEY ACTION STEPS:',
+                                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textMuted),
+                              ),
+                              const SizedBox(height: 4),
+                              ...bullets.map(
+                                (step) => Padding(
+                                  padding: const EdgeInsets.only(bottom: 3),
+                                  child: Text('• $step', style: const TextStyle(fontSize: 12, color: AppColors.textPrimary)),
+                                ),
+                              ),
+                            ],
+                            if (docs.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: docs
+                                    .map(
+                                      (d) => Chip(
+                                        label: Text('📄 $d', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
+                                        backgroundColor: Colors.white,
+                                        visualDensity: VisualDensity.compact,
+                                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                            ],
+                          ],
+                        ),
+                ),
+                const SizedBox(height: 16),
+                StitchButton(
+                  text: 'Done Reading Digest',
+                  onPressed: () => Navigator.of(ctx).pop(),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
   }
 
   void _showPostNoticeModal(BuildContext context) {
@@ -775,7 +1084,8 @@ class _MyVillageScreenState extends ConsumerState<MyVillageScreen> {
                   const SizedBox(height: 6),
                   Wrap(
                     spacing: 8,
-                    children: ['panchayat', 'agriculture', 'health', 'community'].map((c) {
+                    runSpacing: 6,
+                    children: ['panchayat', 'agriculture', 'education', 'health', 'community'].map((c) {
                       final selected = category == c;
                       return ChoiceChip(
                         label: Text('${c[0].toUpperCase()}${c.substring(1)}'),

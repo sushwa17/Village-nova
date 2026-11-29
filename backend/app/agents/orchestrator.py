@@ -438,7 +438,56 @@ Guidelines:
                 ]
             )
 
-        # 5. Default Agronomy & Daily Farm Stage Advice (Context & Progress Aware)
+        # 5. Village Community Notices, Power Schedule & Emergency Bulletins (Week 15)
+        if any(
+            w in query
+            for w in [
+                "panchayat", "notice", "power", "electricity", "borewell",
+                "scholarship", "camp", "village update", "emergency", "bulletin",
+                "గ్రామ", "నోటీసు", "కరెంట్",
+            ]
+        ):
+            from app.agents.tools import get_village_updates
+
+            lang = resident_context.get("language", "en") or "en"
+            updates_data = get_village_updates(language=lang)
+            top_updates = updates_data.get("updates", [])
+            bullet_lines = "; ".join(
+                f"{u['title']}: {u['summary_short']}" for u in top_updates[:2]
+            ) or "No urgent Panchayat alerts right now."
+
+            return AskResponsePayload(
+                message=f"Verified My Village notices for {village}: {bullet_lines}",
+                actions=[
+                    ActionItem(
+                        id="vil_1",
+                        title="📢 View Verified Panchayat & Power Broadcasts",
+                        action_type="view_bulletin",
+                        payload={"village": village, "category": "panchayat"},
+                    ),
+                    ActionItem(
+                        id="vil_2",
+                        title="🎓 Check Education & Agriculture RBK Deadlines",
+                        action_type="view_bulletin",
+                        payload={"village": village, "category": "education"},
+                    ),
+                ],
+                why_advisory="Verified notices are synced with Gram Panchayat, TSSPDCL, and Mandal Education Office circulars.",
+                sources=[
+                    SourceCitation(
+                        title=f"Gram Panchayat {village} Verified Bulletin Channel",
+                        source_type="panchayat_notice",
+                        timestamp="Live Realtime Channel",
+                        url="https://villagenova.local/village/updates",
+                    )
+                ],
+                follow_up_questions=[
+                    "Summarize the latest power schedule in Telugu?",
+                    "What documents are needed for the scholarship e-KYC?",
+                ],
+            )
+
+        # 6. Default Agronomy & Daily Farm Stage Advice (Context & Progress Aware)
         citations = [
             SourceCitation(
                 title="PJTSAU Hyderabad & Vikarabad District Agronomy Portal",
