@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:villagenova/core/theme/app_colors.dart';
+import 'package:villagenova/features/schemes/presentation/screens/scheme_tracker_screen.dart';
 import 'package:villagenova/models/scheme_model.dart';
 import 'package:villagenova/providers/scheme_provider.dart';
 import 'package:villagenova/widgets/stitch_button.dart';
@@ -48,6 +49,24 @@ class _SchemesScreenState extends ConsumerState<SchemesScreen> {
           foregroundColor: AppColors.textPrimary,
           elevation: 0,
           actions: [
+            TextButton.icon(
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const SchemeTrackerScreen(initialTab: 0),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.track_changes, size: 18, color: AppColors.primaryGreenDark),
+              label: Text(
+                'Tracker (${schemeState.trackedApplications.length})',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.primaryGreenDark,
+                ),
+              ),
+            ),
             IconButton(
               icon: const Icon(Icons.refresh),
               tooltip: 'Re-evaluate Eligibility',
@@ -85,6 +104,8 @@ class _SchemesScreenState extends ConsumerState<SchemesScreen> {
       padding: const EdgeInsets.all(18.0),
       children: [
         _buildEligibilitySummaryBanner(schemeState),
+        const SizedBox(height: 12),
+        _buildTrackerShortcutCard(schemeState),
         const SizedBox(height: 16),
         if (schemeState.recommended.isEmpty)
           const Padding(
@@ -304,6 +325,51 @@ class _SchemesScreenState extends ConsumerState<SchemesScreen> {
     );
   }
 
+  Widget _buildTrackerShortcutCard(SchemeState schemeState) {
+    return StitchCard(
+      onTap: () {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => const SchemeTrackerScreen(initialTab: 0),
+          ),
+        );
+      },
+      backgroundColor: const Color(0xFFFFFBEB),
+      borderColor: const Color(0xFFFDE68A),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFEF3C7),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(Icons.notifications_active_outlined, color: Color(0xFF92400E), size: 20),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Application Tracker & Voice Reminders',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${schemeState.trackedApplications.length} tracked • ${schemeState.reminders.length} voice reminders • ${schemeState.unreadNotificationsCount} unread alerts',
+                  style: const TextStyle(fontSize: 11, color: Color(0xFF92400E), fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right, color: Color(0xFF92400E)),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSchemeCard(SchemeItemModel s, {required bool showWhyBox}) {
     final isEligible = s.eligibilityStatus == 'eligible';
     final isPotential = s.eligibilityStatus == 'potentially_eligible';
@@ -359,6 +425,38 @@ class _SchemesScreenState extends ConsumerState<SchemesScreen> {
                           ),
                         ),
                       ),
+                      if (s.trackingStatus != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF3E8FF),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            'TRACKED • ${s.trackingStatus!.replaceAll('_', ' ').toUpperCase()}',
+                            style: const TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF7C3AED),
+                            ),
+                          ),
+                        ),
+                      if (s.hasActiveReminder)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF3C7),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Text(
+                            '🔔 REMINDER',
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF92400E),
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -422,16 +520,15 @@ class _SchemesScreenState extends ConsumerState<SchemesScreen> {
               ),
             ],
             const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Text(
+              '📄 ${s.documentsReadyCount}/${s.documentsTotalCount} Docs Ready${s.deadlineLabel != null ? ' • ⏰ ${s.deadlineLabel}' : ''}',
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
               children: [
-                Expanded(
-                  child: Text(
-                    '📄 ${s.documentsReadyCount}/${s.documentsTotalCount} Docs Ready${s.deadlineLabel != null ? ' • ⏰ ${s.deadlineLabel}' : ''}',
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
-                  ),
-                ),
-                const SizedBox(width: 8),
                 TextButton.icon(
                   onPressed: () => _showSchemeChecklistSheet(s.schemeCode),
                   style: TextButton.styleFrom(
@@ -449,6 +546,58 @@ class _SchemesScreenState extends ConsumerState<SchemesScreen> {
                   label: const Text(
                     'Document Checklist',
                     style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () => showTrackSchemeModal(
+                    context,
+                    ref,
+                    schemeCode: s.schemeCode,
+                    schemeTitle: s.title,
+                    initialStatus: s.trackingStatus,
+                    initialReference: s.trackingReference,
+                    initialChannel: s.applicationMode,
+                  ),
+                  style: TextButton.styleFrom(
+                    backgroundColor: const Color(0xFFF3E8FF),
+                    foregroundColor: const Color(0xFF7C3AED),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      side: const BorderSide(color: Color(0xFFDDD6FE)),
+                    ),
+                  ),
+                  icon: const Icon(Icons.track_changes, size: 14),
+                  label: Text(
+                    s.trackingStatus != null ? 'Update Tracker' : 'Track',
+                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () => showSetReminderModal(
+                    context,
+                    ref,
+                    schemeCode: s.schemeCode,
+                    schemeTitle: s.title,
+                    deadlineLabel: s.deadlineLabel,
+                  ),
+                  style: TextButton.styleFrom(
+                    backgroundColor: const Color(0xFFFFFBEB),
+                    foregroundColor: const Color(0xFF92400E),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      side: const BorderSide(color: Color(0xFFFDE68A)),
+                    ),
+                  ),
+                  icon: const Icon(Icons.notifications_active_outlined, size: 14),
+                  label: Text(
+                    s.hasActiveReminder ? 'Reminder Set' : 'Set Reminder',
+                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
                   ),
                 ),
               ],
@@ -581,6 +730,56 @@ class _SchemesScreenState extends ConsumerState<SchemesScreen> {
                     );
                   }),
                   const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            showTrackSchemeModal(
+                              context,
+                              ref,
+                              schemeCode: scheme.schemeCode,
+                              schemeTitle: scheme.title,
+                              initialStatus: scheme.trackingStatus,
+                              initialReference: scheme.trackingReference,
+                              initialChannel: scheme.applicationMode,
+                            );
+                          },
+                          icon: const Icon(Icons.track_changes, size: 15),
+                          label: const Text('Track Application', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF7C3AED),
+                            side: const BorderSide(color: Color(0xFFDDD6FE)),
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            showSetReminderModal(
+                              context,
+                              ref,
+                              schemeCode: scheme.schemeCode,
+                              schemeTitle: scheme.title,
+                              deadlineLabel: scheme.deadlineLabel,
+                            );
+                          },
+                          icon: const Icon(Icons.notifications_active_outlined, size: 15),
+                          label: const Text('Set Reminder', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF92400E),
+                            side: const BorderSide(color: Color(0xFFFDE68A)),
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
                   StitchButton(
                     text: 'Done',
                     onPressed: () => Navigator.of(ctx).pop(),

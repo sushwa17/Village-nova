@@ -1,7 +1,8 @@
 from app.models.resident import Village, ResidentProfile, ResidentRole
 from app.models.farm import Farm, Crop, CropActivity, CropObservation, FarmExpense
 from app.models.village import VillageUpdate
-from app.models.scheme import Scheme, SchemeMatch
+from app.models.scheme import Scheme, SchemeMatch, SchemeApplication, SchemeReminder
+from app.models.notification import Notification
 from app.models.task import Task
 from app.models.conversation import Conversation, Message, AIToolCall
 from app.models.knowledge import KnowledgeChunk
@@ -18,6 +19,9 @@ __all__ = [
     "VillageUpdate",
     "Scheme",
     "SchemeMatch",
+    "SchemeApplication",
+    "SchemeReminder",
+    "Notification",
     "Task",
     "Conversation",
     "Message",

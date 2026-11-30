@@ -15,6 +15,7 @@ from app.services.weather import get_localized_weather
 from app.services.golden_path import golden_path_service
 from app.schemas.scheme import ResidentEligibilityInput
 from app.services.schemes import get_recommended_schemes
+from app.services.reminders import scheme_tracking_service
 
 router = APIRouter(prefix="/home", tags=["Home Dashboard"])
 
@@ -138,6 +139,11 @@ async def get_home_dashboard(
         )
     )
 
+    tracked_cnt, unread_notif_cnt = scheme_tracking_service.get_home_counts(
+        user_id=str(current_user.user_id),
+        resident_name=name,
+    )
+
     payload = HomeDashboardPayload(
         greeting=f"Good morning, {name} 👋",
         resident_name=name,
@@ -148,6 +154,8 @@ async def get_home_dashboard(
         progress=progress,
         village_updates_count=4,
         scheme_matches_count=scheme_rec.eligible_count,
+        tracked_schemes_count=tracked_cnt,
+        unread_notifications_count=unread_notif_cnt,
     )
 
     return APIResponse(data=payload)

@@ -389,6 +389,119 @@ Guidelines:
                 ]
             )
 
+        # 3b. Scheme Application Tracking, Deadlines & Voice Reminders (Week 17)
+        if any(
+            w in query
+            for w in [
+                "reminder", "remind", "deadline", "deadlines", "track",
+                "application status", "voice alert", "notify", "గడువు", "రిమైండర్",
+            ]
+        ):
+            from app.schemas.scheme import ResidentEligibilityInput
+            from app.services.reminders import (
+                _find_scheme_in_catalog,
+                compute_days_until_deadline,
+                generate_scheme_voice_reminder,
+                scheme_tracking_service,
+            )
+            from app.services.schemes import get_recommended_schemes
+
+            roles = resident_context.get("roles") or ["farmer"]
+            land_acres = float(resident_context.get("farm", {}).get("land_acres", 2.5))
+            water_src = resident_context.get("farm", {}).get("water_source", "borewell")
+            pref_lang = resident_context.get("language", "te")
+            eval_profile = ResidentEligibilityInput(
+                user_id="ask_eval",
+                resident_name=resident_name,
+                village=village,
+                state="Telangana",
+                roles=roles,
+                land_acres=land_acres,
+                crop_name=crop_name,
+                water_source=water_src,
+            )
+            rec = get_recommended_schemes(eval_profile)
+            upcoming = [s for s in rec.recommended if s.deadline is not None]
+            upcoming.sort(key=lambda s: s.deadline)  # type: ignore[arg-type]
+            soonest = upcoming[0] if upcoming else (rec.recommended[0] if rec.recommended else None)
+
+            raw_soonest = _find_scheme_in_catalog(soonest.scheme_code) if soonest else None
+            d_left = compute_days_until_deadline(soonest.deadline) if soonest else None
+            voice_preview = ""
+            if raw_soonest:
+                voice_preview, _en, _t, _b = generate_scheme_voice_reminder(
+                    scheme=raw_soonest,
+                    resident_name=resident_name,
+                    language=pref_lang if pref_lang in ("te", "hi", "en") else "te",
+                    days_left=d_left,
+                )
+
+            tracked_apps = scheme_tracking_service.list_tracked_applications(
+                user_id=str(resident_context.get("user_id", "ask_eval")),
+                resident_name=resident_name,
+            )
+
+            actions: List[ActionItem] = []
+            if soonest:
+                actions.append(
+                    ActionItem(
+                        id="rem_1",
+                        title=f"🔔 Set Voice Reminder for {soonest.title.split('(')[0].strip()} ({soonest.deadline_label or 'Open'})",
+                        action_type="set_reminder",
+                        payload={
+                            "scheme_code": soonest.scheme_code,
+                            "days_before_deadline": 7,
+                            "language": pref_lang if pref_lang in ("te", "hi", "en") else "te",
+                            "channel": "push_and_voice",
+                        },
+                    )
+                )
+                actions.append(
+                    ActionItem(
+                        id="track_1",
+                        title=f"📋 Track {soonest.title.split('(')[0].strip()} Application Status",
+                        action_type="track_scheme",
+                        payload={
+                            "scheme_code": soonest.scheme_code,
+                            "status": "preparing_docs",
+                        },
+                    )
+                )
+            actions.append(
+                ActionItem(
+                    id="scheme_docs_rem",
+                    title="📑 Verify Aadhaar & Passbook Checklist before deadline",
+                    action_type="check_scheme",
+                    payload={"mode": "documents"},
+                )
+            )
+
+            soonest_desc = (
+                f"{soonest.title} (due {soonest.deadline_label}, {d_left} days left)"
+                if soonest and d_left is not None
+                else (soonest.title if soonest else "PM-KISAN & Rythu Bharosa")
+            )
+            return AskResponsePayload(
+                message=(
+                    f"You have {len(tracked_apps)} tracked scheme application(s) and "
+                    f"{len(upcoming)} upcoming scheme deadline(s). Next priority: {soonest_desc}:"
+                ),
+                actions=actions,
+                why_advisory=f"🔊 Voice Reminder Script: {voice_preview}" if voice_preview else "Voice & push deadline reminders keep MeeSeva/RBK filings on schedule.",
+                sources=[
+                    SourceCitation(
+                        title="Telangana Rythu Bharosa & PMFBY Official Deadlines",
+                        source_type="govt_gazette",
+                        timestamp="Active 2026–27 Calendar",
+                        url="https://rythubharosa.telangana.gov.in",
+                    )
+                ],
+                follow_up_questions=[
+                    "Set a Telugu voice reminder 7 days before the deadline?",
+                    "Show my tracked PM-KISAN application status?",
+                ],
+            )
+
         # 4. Schemes & Financial Subsidies Query (Week 16 Deterministic Rule Engine)
         if any(
             w in query

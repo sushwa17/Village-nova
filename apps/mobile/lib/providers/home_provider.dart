@@ -89,6 +89,8 @@ class HomeNotifier extends StateNotifier<HomeState> {
         progressPercentage: pct,
         villageUpdatesCount: state.dashboard!.villageUpdatesCount,
         schemeMatchesCount: state.dashboard!.schemeMatchesCount,
+        trackedSchemesCount: state.dashboard!.trackedSchemesCount,
+        unreadNotificationsCount: state.dashboard!.unreadNotificationsCount,
       ),
     );
   }

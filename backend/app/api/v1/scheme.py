@@ -11,16 +11,21 @@ from app.core.database import get_db
 from app.core.security import AuthenticatedResident, get_current_user
 from app.models.farm import Farm
 from app.models.resident import ResidentProfile
-from app.models.scheme import Scheme, SchemeMatch
+from app.models.scheme import Scheme, SchemeApplication, SchemeMatch, SchemeReminder
 from app.schemas.common import APIResponse
 from app.schemas.scheme import (
     RecommendedSchemesOut,
     ResidentEligibilityInput,
+    SchemeApplicationOut,
     SchemeChecklistResponseOut,
     SchemeChecklistUpdate,
     SchemeEvaluatedOut,
+    SchemeReminderCreateRequest,
+    SchemeReminderOut,
     SchemeSaveResponseOut,
+    SchemeTrackRequest,
 )
+from app.services.reminders import scheme_tracking_service
 from app.services.schemes import (
     explore_all_schemes,
     get_recommended_schemes,
@@ -173,6 +178,186 @@ async def list_saved_schemes_endpoint(
     profile = await resolve_resident_scheme_profile(current_user=current_user, db=db)
     saved = get_saved_schemes(profile)
     return APIResponse(message="Saved schemes retrieved successfully", data=saved)
+
+
+@router.get("/tracked", response_model=APIResponse[List[SchemeApplicationOut]])
+async def list_tracked_scheme_applications(
+    current_user: AuthenticatedResident = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Week 17 Scheme Application Tracker Endpoint:
+    Lists all applications tracked by the resident with 5-stage progress timelines,
+    MeeSeva/RBK reference numbers, document readiness counts, and reminder state.
+    """
+    profile = await resolve_resident_scheme_profile(current_user=current_user, db=db)
+    apps = scheme_tracking_service.list_tracked_applications(
+        user_id=str(current_user.user_id),
+        resident_name=profile.resident_name,
+    )
+    return APIResponse(message="Tracked scheme applications retrieved successfully", data=apps)
+
+
+@router.get("/reminders", response_model=APIResponse[List[SchemeReminderOut]])
+async def list_scheme_reminders(
+    current_user: AuthenticatedResident = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Week 17 Scheduled Reminders Endpoint:
+    Returns upcoming voice and push deadline reminders for the resident.
+    """
+    profile = await resolve_resident_scheme_profile(current_user=current_user, db=db)
+    rems = scheme_tracking_service.list_reminders(
+        user_id=str(current_user.user_id),
+        resident_name=profile.resident_name,
+    )
+    return APIResponse(message="Scheduled scheme reminders retrieved successfully", data=rems)
+
+
+@router.delete("/reminders/{reminder_id}", response_model=APIResponse[dict])
+async def cancel_scheme_reminder(
+    reminder_id: str,
+    current_user: AuthenticatedResident = Depends(get_current_user),
+):
+    """
+    Dismisses or cancels a scheduled scheme deadline reminder.
+    """
+    cancelled = scheme_tracking_service.cancel_reminder(
+        user_id=str(current_user.user_id),
+        reminder_id=reminder_id,
+    )
+    if not cancelled:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Reminder '{reminder_id}' not found",
+        )
+    return APIResponse(
+        message="Scheme reminder cancelled successfully",
+        data={"reminder_id": reminder_id, "status": "dismissed"},
+    )
+
+
+@router.post("/{scheme_code}/track", response_model=APIResponse[SchemeApplicationOut])
+async def track_scheme_application_endpoint(
+    scheme_code: str,
+    payload: SchemeTrackRequest,
+    current_user: AuthenticatedResident = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Week 17 Application Tracking Endpoint (`POST /v1/schemes/{id}/track`):
+    Creates or updates a resident's application lifecycle stage, reference number,
+    and submission channel, auto-bookmarking the scheme and logging a progress notification.
+    """
+    profile = await resolve_resident_scheme_profile(current_user=current_user, db=db)
+    try:
+        tracked = scheme_tracking_service.track_application(
+            user_id=str(current_user.user_id),
+            scheme_identifier=scheme_code,
+            payload=payload,
+            resident_name=profile.resident_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+    if not tracked:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Scheme '{scheme_code}' not found in catalog",
+        )
+
+    if db:
+        try:
+            user_uuid = uuid.UUID(str(current_user.user_id))
+            res = await db.execute(
+                select(SchemeApplication).where(
+                    SchemeApplication.resident_id == user_uuid,
+                    SchemeApplication.scheme_code == tracked.scheme_code,
+                )
+            )
+            row = res.scalars().first()
+            if row:
+                row.status = tracked.status
+                row.reference_number = tracked.reference_number
+                row.submission_channel = tracked.submission_channel
+                row.notes = tracked.notes
+                row.next_step_label = tracked.next_step_label
+                row.updated_at = tracked.updated_at
+            else:
+                db.add(
+                    SchemeApplication(
+                        resident_id=user_uuid,
+                        scheme_code=tracked.scheme_code,
+                        status=tracked.status,
+                        reference_number=tracked.reference_number,
+                        submission_channel=tracked.submission_channel,
+                        notes=tracked.notes,
+                        next_step_label=tracked.next_step_label,
+                    )
+                )
+            await db.commit()
+        except Exception:
+            pass
+
+    return APIResponse(
+        message=f"Application tracked as '{tracked.status_label}'",
+        data=tracked,
+    )
+
+
+@router.post(
+    "/{scheme_code}/reminders",
+    response_model=APIResponse[SchemeReminderOut],
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_scheme_reminder_endpoint(
+    scheme_code: str,
+    payload: SchemeReminderCreateRequest,
+    current_user: AuthenticatedResident = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Week 17 Set Reminder Endpoint:
+    Schedules a localized voice + push reminder ahead of a scheme's deadline and
+    returns the generated spoken audio script in Telugu, Hindi, or English.
+    """
+    profile = await resolve_resident_scheme_profile(current_user=current_user, db=db)
+    reminder = scheme_tracking_service.schedule_reminder(
+        user_id=str(current_user.user_id),
+        scheme_identifier=scheme_code,
+        payload=payload,
+        resident_name=profile.resident_name,
+    )
+    if not reminder:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Scheme '{scheme_code}' not found in catalog",
+        )
+
+    if db:
+        try:
+            user_uuid = uuid.UUID(str(current_user.user_id))
+            db.add(
+                SchemeReminder(
+                    resident_id=user_uuid,
+                    scheme_code=reminder.scheme_code,
+                    remind_at=reminder.remind_at,
+                    days_before_deadline=reminder.days_before_deadline,
+                    channel=reminder.channel,
+                    language=reminder.language,
+                    voice_script=reminder.voice_script,
+                    status=reminder.status,
+                )
+            )
+            await db.commit()
+        except Exception:
+            pass
+
+    return APIResponse(
+        message=f"Voice & deadline reminder scheduled for {reminder.scheme_title}",
+        data=reminder,
+    )
 
 
 @router.post("/{scheme_code}/save", response_model=APIResponse[SchemeSaveResponseOut])

@@ -362,6 +362,88 @@ def summarize_village_notice(
     return summary.model_dump(mode="json")
 
 
+def schedule_scheme_deadline_reminder(
+    scheme_code: str = "rythu_bharosa",
+    days_before_deadline: int = 7,
+    language: str = "te",
+    channel: str = "push_and_voice",
+    user_id: str = "tool_eval_user",
+    resident_name: str = "Ravi",
+) -> Dict[str, Any]:
+    """
+    Week 17 AI Voice Reminder Scheduler Tool:
+    Schedules a localized voice + push deadline reminder for a government scheme and
+    returns the generated spoken audio script in Telugu, Hindi, or English.
+    """
+    from app.schemas.scheme import SchemeReminderCreateRequest
+    from app.services.reminders import scheme_tracking_service
+
+    rem = scheme_tracking_service.schedule_reminder(
+        user_id=user_id,
+        scheme_identifier=scheme_code,
+        payload=SchemeReminderCreateRequest(
+            days_before_deadline=days_before_deadline,
+            channel=channel,
+            language=language,
+        ),
+        resident_name=resident_name,
+    )
+    if not rem:
+        return {
+            "scheduled": False,
+            "error": f"Scheme '{scheme_code}' not found in catalog",
+        }
+    return {
+        "scheduled": True,
+        "reminder_id": rem.id,
+        "scheme_code": rem.scheme_code,
+        "scheme_title": rem.scheme_title,
+        "remind_at": rem.remind_at.isoformat(),
+        "channel": rem.channel,
+        "language": rem.language,
+        "voice_script": rem.voice_script,
+        "voice_script_english": rem.voice_script_english,
+        "notification_title": rem.notification_title,
+        "notification_body": rem.notification_body,
+    }
+
+
+def generate_scheme_deadline_digest(
+    user_id: str = "tool_eval_user",
+    resident_name: str = "Ravi",
+    village: str = "Ananthagiri",
+    land_acres: float = 2.5,
+    crop_name: str = "Soybean",
+    language: str = "te",
+    within_days: int = 120,
+    roles: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """
+    Week 17 AI Deadline Notification Generator Tool:
+    Scans eligible schemes with upcoming deadlines, generates localized voice alert scripts,
+    and pushes deadline notifications into the resident's inbox.
+    """
+    from app.schemas.scheme import ResidentEligibilityInput
+    from app.services.reminders import scheme_tracking_service
+
+    profile = ResidentEligibilityInput(
+        user_id=user_id,
+        resident_name=resident_name,
+        village=village,
+        state="Telangana",
+        roles=roles or ["farmer"],
+        land_acres=land_acres,
+        crop_name=crop_name,
+        water_source="borewell",
+    )
+    digest = scheme_tracking_service.generate_deadline_alerts(
+        profile=profile,
+        language=language,
+        within_days=within_days,
+    )
+    return digest.model_dump(mode="json")
+
+
 # Tool Declarations Manifest for Gemini and Dispatcher
 TOOL_MANIFEST: List[Dict[str, Any]] = [
     {
@@ -515,5 +597,40 @@ TOOL_MANIFEST: List[Dict[str, Any]] = [
             "required": ["title", "content"]
         },
         "callable": summarize_village_notice
+    },
+    {
+        "name": "schedule_scheme_deadline_reminder",
+        "description": "Schedule a localized voice and push deadline reminder for a government scheme with spoken Telugu/Hindi/English script.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "scheme_code": {"type": "string", "description": "Scheme code (e.g. rythu_bharosa, pm_kisan, pmfby, ts_epass)"},
+                "days_before_deadline": {"type": "integer", "description": "Days before deadline to trigger reminder"},
+                "language": {"type": "string", "description": "Voice script language (te, hi, en)"},
+                "channel": {"type": "string", "description": "Delivery channel (push_and_voice, voice, push, sms)"},
+                "user_id": {"type": "string", "description": "Resident user UUID"},
+                "resident_name": {"type": "string", "description": "Resident full name"}
+            },
+            "required": ["scheme_code"]
+        },
+        "callable": schedule_scheme_deadline_reminder
+    },
+    {
+        "name": "generate_scheme_deadline_digest",
+        "description": "Generate upcoming government scheme deadline notifications and a localized voice reminder digest for the resident.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "user_id": {"type": "string", "description": "Resident user UUID"},
+                "resident_name": {"type": "string", "description": "Resident full name"},
+                "village": {"type": "string", "description": "Resident village"},
+                "land_acres": {"type": "number", "description": "Farm land size in acres"},
+                "crop_name": {"type": "string", "description": "Active crop name"},
+                "language": {"type": "string", "description": "Target language (te, hi, en)"},
+                "within_days": {"type": "integer", "description": "Lookahead horizon in days"}
+            },
+            "required": []
+        },
+        "callable": generate_scheme_deadline_digest
     }
 ]

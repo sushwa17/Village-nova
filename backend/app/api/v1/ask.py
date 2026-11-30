@@ -259,6 +259,60 @@ async def execute_action_card(
             )
         )
 
+    elif action_type == "set_reminder":
+        res_ctx = await build_resident_context(current_user.user_id, db)
+        scheme_code = payload.get("scheme_code") or payload.get("scheme_id") or "rythu_bharosa"
+        days_before = int(payload.get("days_before_deadline", 7))
+        lang = str(payload.get("language", "te"))
+        channel = str(payload.get("channel", "push_and_voice"))
+        res = await dispatcher.execute_tool(
+            "schedule_scheme_deadline_reminder",
+            {
+                "scheme_code": scheme_code,
+                "days_before_deadline": days_before,
+                "language": lang,
+                "channel": channel,
+                "user_id": str(current_user.user_id),
+                "resident_name": res_ctx.get("resident_name", "Ravi"),
+            },
+        )
+        return APIResponse(
+            data=ActionExecutionResponse(
+                action_id=action_req.action_id,
+                action_type=action_type,
+                feedback_message=f"🔔 Voice & push deadline reminder scheduled for '{scheme_code}'.",
+                action_status="scheduled",
+                result_data=res.data or {},
+            )
+        )
+
+    elif action_type == "track_scheme":
+        from app.schemas.scheme import SchemeTrackRequest
+        from app.services.reminders import scheme_tracking_service
+
+        res_ctx = await build_resident_context(current_user.user_id, db)
+        scheme_code = payload.get("scheme_code") or payload.get("scheme_id") or "rythu_bharosa"
+        next_status = str(payload.get("status", "preparing_docs"))
+        tracked = scheme_tracking_service.track_application(
+            user_id=str(current_user.user_id),
+            scheme_identifier=scheme_code,
+            payload=SchemeTrackRequest(status=next_status, notes=payload.get("notes")),
+            resident_name=res_ctx.get("resident_name", "Ravi"),
+        )
+        return APIResponse(
+            data=ActionExecutionResponse(
+                action_id=action_req.action_id,
+                action_type=action_type,
+                feedback_message=(
+                    f"📋 Started tracking '{tracked.scheme_title}' ({tracked.status_label})."
+                    if tracked
+                    else f"Scheme '{scheme_code}' not found."
+                ),
+                action_status="tracked" if tracked else "not_found",
+                result_data=tracked.model_dump(mode="json") if tracked else {},
+            )
+        )
+
     elif action_type == "view_bulletin":
         cat = payload.get("category")
         res = await dispatcher.execute_tool(

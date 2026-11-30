@@ -33,3 +33,5 @@ class HomeDashboardPayload(BaseModel):
     progress: ProgressSummary
     village_updates_count: int = 0
     scheme_matches_count: int = 0
+    tracked_schemes_count: int = 0
+    unread_notifications_count: int = 0

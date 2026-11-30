@@ -857,7 +857,13 @@ def evaluate_scheme_for_profile(
         d for d in scheme_state_store.get_checked_docs(profile.user_id, raw_scheme["scheme_code"])
         if d in req_docs
     ]
+    from app.services.reminders import compute_days_until_deadline, scheme_tracking_service
+
     is_saved = raw_scheme["scheme_code"] in scheme_state_store.get_saved_codes(profile.user_id)
+    tracking_status, tracking_ref, has_rem = scheme_tracking_service.get_tracking_snapshot(
+        profile.user_id, raw_scheme["scheme_code"]
+    )
+    dl = raw_scheme.get("deadline")
 
     # Dynamic Rythu Bharosa per-acre calculation
     est_val = int(raw_scheme.get("estimated_annual_value_inr", 0))
@@ -888,9 +894,13 @@ def evaluate_scheme_for_profile(
         documents_total_count=len(req_docs),
         application_mode=raw_scheme.get("application_mode", "Online / MeeSeva"),
         official_portal_url=raw_scheme.get("official_portal_url"),
-        deadline=raw_scheme.get("deadline"),
+        deadline=dl,
         deadline_label=raw_scheme.get("deadline_label"),
+        days_until_deadline=compute_days_until_deadline(dl),
         is_saved=is_saved,
+        tracking_status=tracking_status,
+        tracking_reference=tracking_ref,
+        has_active_reminder=has_rem,
     )
 
 

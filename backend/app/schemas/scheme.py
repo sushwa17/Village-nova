@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -56,7 +56,11 @@ class SchemeEvaluatedOut(BaseModel):
     official_portal_url: Optional[str] = None
     deadline: Optional[date] = None
     deadline_label: Optional[str] = None
+    days_until_deadline: Optional[int] = None
     is_saved: bool = False
+    tracking_status: Optional[str] = None
+    tracking_reference: Optional[str] = None
+    has_active_reminder: bool = False
 
 
 class RecommendedSchemesOut(BaseModel):
@@ -92,3 +96,73 @@ class SchemeChecklistResponseOut(BaseModel):
     documents_ready_count: int
     documents_total_count: int
     all_documents_ready: bool
+
+
+# --- Week 17: Scheme Application Tracker & Voice Reminders Schemas ---
+
+
+class SchemeTrackRequest(BaseModel):
+    status: str = Field(
+        default="preparing_docs",
+        description="Application stage: preparing_docs, submitted, under_verification, approved, disbursed",
+    )
+    reference_number: Optional[str] = Field(default=None, max_length=120)
+    submission_channel: Optional[str] = Field(default=None, max_length=120)
+    notes: Optional[str] = Field(default=None, max_length=500)
+
+
+class SchemeTimelineStepOut(BaseModel):
+    step_key: str
+    label: str
+    completed: bool
+    is_current: bool
+
+
+class SchemeApplicationOut(BaseModel):
+    id: str
+    scheme_code: str
+    scheme_title: str
+    department: str
+    benefit_summary: str
+    status: str
+    status_label: str
+    progress_percent: int
+    reference_number: Optional[str] = None
+    submission_channel: str
+    notes: Optional[str] = None
+    next_step_label: str
+    deadline: Optional[date] = None
+    deadline_label: Optional[str] = None
+    days_until_deadline: Optional[int] = None
+    documents_ready_count: int = 0
+    documents_total_count: int = 0
+    required_documents: List[str] = Field(default_factory=list)
+    checked_documents: List[str] = Field(default_factory=list)
+    timeline_steps: List[SchemeTimelineStepOut] = Field(default_factory=list)
+    has_active_reminder: bool = False
+    next_reminder_at: Optional[datetime] = None
+    updated_at: datetime
+
+
+class SchemeReminderCreateRequest(BaseModel):
+    days_before_deadline: int = Field(default=7, ge=1, le=90)
+    remind_at: Optional[datetime] = None
+    channel: str = Field(default="push_and_voice", description="push, voice, sms, push_and_voice")
+    language: str = Field(default="te", description="Localized voice script language: te, hi, en")
+    custom_note: Optional[str] = Field(default=None, max_length=300)
+
+
+class SchemeReminderOut(BaseModel):
+    id: str
+    scheme_code: str
+    scheme_title: str
+    remind_at: datetime
+    days_before_deadline: int
+    channel: str
+    language: str
+    voice_script: str
+    voice_script_english: str
+    notification_title: str
+    notification_body: str
+    status: str = "scheduled"
+    created_at: datetime

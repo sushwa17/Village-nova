@@ -11,6 +11,7 @@ class HomeScreen extends ConsumerStatefulWidget {
   final Future<void> Function() onOpenMySpace;
   final Future<void> Function() onOpenVillage;
   final Future<void> Function() onOpenSchemes;
+  final Future<void> Function() onOpenNotifications;
 
   const HomeScreen({
     super.key,
@@ -18,6 +19,7 @@ class HomeScreen extends ConsumerStatefulWidget {
     required this.onOpenMySpace,
     required this.onOpenVillage,
     required this.onOpenSchemes,
+    required this.onOpenNotifications,
   });
 
   @override
@@ -124,63 +126,125 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Widget _buildGreetingHeader(HomeDashboardModel? dashboard) {
+    final unreadCount = dashboard?.unreadNotificationsCount ?? 0;
+
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                dashboard?.greeting ?? 'Good morning, Ravi 👋',
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary,
+                  letterSpacing: -0.5,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  const Icon(Icons.location_on, size: 16, color: AppColors.primaryGreen),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      dashboard?.locationLabel ?? 'Ananthagiri • Vikarabad',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              dashboard?.greeting ?? 'Good morning, Ravi 👋',
-              style: const TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.w800,
-                color: AppColors.textPrimary,
-                letterSpacing: -0.5,
+            // Week 17 Notification Bell & Voice Alerts Launcher
+            GestureDetector(
+              onTap: () async {
+                await widget.onOpenNotifications();
+                if (mounted) {
+                  ref.read(homeProvider.notifier).fetchHomeDashboard();
+                }
+              },
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: const Color(0xFFE5E7EB)),
+                    ),
+                    child: const Icon(
+                      Icons.notifications_none,
+                      size: 20,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  if (unreadCount > 0)
+                    Positioned(
+                      right: -2,
+                      top: -2,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFDC2626),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          unreadCount > 9 ? '9+' : '$unreadCount',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                const Icon(Icons.location_on, size: 16, color: AppColors.primaryGreen),
-                const SizedBox(width: 4),
-                Text(
-                  dashboard?.locationLabel ?? 'Ananthagiri • Vikarabad',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.textSecondary,
-                  ),
+            const SizedBox(width: 8),
+            // AI Quick Launcher Badge
+            GestureDetector(
+              onTap: widget.onOpenAskAI,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE8F5E9),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppColors.primaryGreenLight),
                 ),
-              ],
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.auto_awesome, size: 15, color: AppColors.primaryGreen),
+                    SizedBox(width: 5),
+                    Text(
+                      'Ask AI',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primaryGreenDark,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ],
-        ),
-        // AI Quick Launcher Badge
-        GestureDetector(
-          onTap: widget.onOpenAskAI,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: const Color(0xFFE8F5E9),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppColors.primaryGreenLight),
-            ),
-            child: const Row(
-              children: [
-                Icon(Icons.auto_awesome, size: 16, color: AppColors.primaryGreen),
-                SizedBox(width: 6),
-                Text(
-                  'Ask AI',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primaryGreenDark,
-                  ),
-                ),
-              ],
-            ),
-          ),
         ),
       ],
     );
@@ -559,6 +623,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final dashboard = ref.read(homeProvider).dashboard;
     final updatesCnt = dashboard?.villageUpdatesCount ?? 4;
     final schemesCnt = dashboard?.schemeMatchesCount ?? 9;
+    final trackedCnt = dashboard?.trackedSchemesCount ?? 1;
 
     return Row(
       children: [
@@ -581,7 +646,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         const SizedBox(width: 12),
         Expanded(
           child: StitchCard(
-            onTap: widget.onOpenSchemes,
+            onTap: () async {
+              await widget.onOpenSchemes();
+              if (mounted) {
+                ref.read(homeProvider.notifier).fetchHomeDashboard();
+              }
+            },
             padding: const EdgeInsets.all(14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -590,7 +660,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 const SizedBox(height: 8),
                 const Text('Schemes', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 4),
-                Text('$schemesCnt schemes match your profile', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                Text('$schemesCnt matched • $trackedCnt tracked', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
               ],
             ),
           ),

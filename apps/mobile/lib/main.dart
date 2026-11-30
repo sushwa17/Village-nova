@@ -9,6 +9,7 @@ import 'package:villagenova/features/ask/presentation/screens/ask_screen.dart';
 import 'package:villagenova/features/space/presentation/screens/my_space_screen.dart';
 import 'package:villagenova/features/village/presentation/screens/my_village_screen.dart';
 import 'package:villagenova/features/schemes/presentation/screens/schemes_screen.dart';
+import 'package:villagenova/features/schemes/presentation/screens/scheme_tracker_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -75,6 +76,9 @@ class _VillageNovaAppState extends State<VillageNovaApp> {
                   ),
                   onOpenSchemes: () => Navigator.of(homeContext).push(
                     MaterialPageRoute(builder: (_) => const SchemesScreen()),
+                  ),
+                  onOpenNotifications: () => Navigator.of(homeContext).push(
+                    MaterialPageRoute(builder: (_) => const SchemeTrackerScreen(initialTab: 1)),
                   ),
                 ),
               ),
