@@ -69,7 +69,10 @@ class _VillageNovaAppState extends State<VillageNovaApp> {
                     MaterialPageRoute(builder: (_) => const AskVillageNovaScreen()),
                   ),
                   onOpenMySpace: () => Navigator.of(homeContext).push(
-                    MaterialPageRoute(builder: (_) => const MySpaceScreen()),
+                    MaterialPageRoute(builder: (_) => const MySpaceScreen(initialTab: 0)),
+                  ),
+                  onOpenLivestock: () => Navigator.of(homeContext).push(
+                    MaterialPageRoute(builder: (_) => const MySpaceScreen(initialTab: 1)),
                   ),
                   onOpenVillage: () => Navigator.of(homeContext).push(
                     MaterialPageRoute(builder: (_) => const MyVillageScreen()),

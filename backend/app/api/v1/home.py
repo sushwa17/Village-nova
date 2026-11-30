@@ -16,6 +16,7 @@ from app.services.golden_path import golden_path_service
 from app.schemas.scheme import ResidentEligibilityInput
 from app.services.schemes import get_recommended_schemes
 from app.services.reminders import scheme_tracking_service
+from app.services.livestock import livestock_service
 
 router = APIRouter(prefix="/home", tags=["Home Dashboard"])
 
@@ -143,6 +144,9 @@ async def get_home_dashboard(
         user_id=str(current_user.user_id),
         resident_name=name,
     )
+    livestock_cnt, today_milk_liters, due_vac_cnt = livestock_service.get_home_counts(
+        user_id=str(current_user.user_id)
+    )
 
     payload = HomeDashboardPayload(
         greeting=f"Good morning, {name} 👋",
@@ -156,6 +160,9 @@ async def get_home_dashboard(
         scheme_matches_count=scheme_rec.eligible_count,
         tracked_schemes_count=tracked_cnt,
         unread_notifications_count=unread_notif_cnt,
+        livestock_count=livestock_cnt,
+        today_milk_liters=today_milk_liters,
+        due_vaccinations_count=due_vac_cnt,
     )
 
     return APIResponse(data=payload)

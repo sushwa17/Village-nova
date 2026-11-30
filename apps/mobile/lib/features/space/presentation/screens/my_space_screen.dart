@@ -4,10 +4,14 @@ import 'package:villagenova/core/theme/app_colors.dart';
 import 'package:villagenova/widgets/stitch_card.dart';
 import 'package:villagenova/widgets/stitch_button.dart';
 import 'package:villagenova/providers/farm_provider.dart';
+import 'package:villagenova/providers/livestock_provider.dart';
 import 'package:villagenova/models/farm_model.dart';
+import 'package:villagenova/features/space/presentation/screens/my_livestock_view.dart';
 
 class MySpaceScreen extends ConsumerStatefulWidget {
-  const MySpaceScreen({super.key});
+  final int initialTab;
+
+  const MySpaceScreen({super.key, this.initialTab = 0});
 
   @override
   ConsumerState<MySpaceScreen> createState() => _MySpaceScreenState();
@@ -19,6 +23,7 @@ class _MySpaceScreenState extends ConsumerState<MySpaceScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(farmProvider.notifier).fetchMyFarm();
+      ref.read(livestockProvider.notifier).fetchLivestockDashboard();
     });
   }
 
@@ -27,87 +32,110 @@ class _MySpaceScreenState extends ConsumerState<MySpaceScreen> {
     final farmState = ref.watch(farmProvider);
     final farm = farmState.farm;
 
-    return Scaffold(
-      backgroundColor: AppColors.backgroundLight,
-      appBar: AppBar(
-        title: const Text(
-          'My Farm & Crop Space',
-          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
-        ),
-        backgroundColor: Colors.white,
-        foregroundColor: AppColors.textPrimary,
-        elevation: 0,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh Farm Data',
-            onPressed: () => ref.read(farmProvider.notifier).fetchMyFarm(),
+    return DefaultTabController(
+      length: 2,
+      initialIndex: widget.initialTab.clamp(0, 1),
+      child: Scaffold(
+        backgroundColor: AppColors.backgroundLight,
+        appBar: AppBar(
+          title: const Text(
+            'My Space',
+            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
           ),
-        ],
-      ),
-      body: farmState.status == FarmStatus.loading && farm == null
-          ? const Center(child: CircularProgressIndicator(color: AppColors.primaryGreen))
-          : RefreshIndicator(
-              color: AppColors.primaryGreen,
-              onRefresh: () => ref.read(farmProvider.notifier).fetchMyFarm(),
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (farm != null) ...[
-                      // 1. Farm Profile Header Card
-                      _buildFarmHeaderCard(farm),
-                      const SizedBox(height: 16),
-
-                      // 2. Weather Advisory & Alert
-                      _buildAdvisoryCard(farm),
-                      const SizedBox(height: 16),
-
-                      // 3. Active Crop & Sowing Progress Card
-                      if (farm.crop != null) ...[
-                        _buildActiveCropCard(farm.crop!),
-                        const SizedBox(height: 16),
-
-                        // 4. Visual Agronomic Timeline Stepper
-                        _buildCropStageStepper(farm.crop!),
-                        const SizedBox(height: 16),
-                      ],
-
-                      // 5. Latest Leaf Crop Doctor Diagnosis Card (Week 12)
-                      if (farmState.latestDiagnosis != null) ...[
-                        _buildLeafDoctorCard(farmState.latestDiagnosis!),
-                        const SizedBox(height: 16),
-                      ],
-
-                      // 6. Quick Farm Action Buttons
-                      _buildQuickActionRow(context),
-                      const SizedBox(height: 16),
-
-                      // 7. Recent Activities Log
-                      _buildRecentActivitiesCard(farm),
-                      const SizedBox(height: 16),
-
-                      // 8. Expenses & Financial Breakdown
-                      _buildFinancialSummaryCard(farm),
-                      const SizedBox(height: 32),
-                    ] else ...[
-                      const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(32.0),
-                          child: Text(
-                            'No farm data available. Please check your connection.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: AppColors.textSecondary),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
+          backgroundColor: Colors.white,
+          foregroundColor: AppColors.textPrimary,
+          elevation: 0,
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.refresh),
+              tooltip: 'Refresh My Space',
+              onPressed: () {
+                ref.read(farmProvider.notifier).fetchMyFarm();
+                ref.read(livestockProvider.notifier).fetchLivestockDashboard();
+              },
             ),
+          ],
+          bottom: const TabBar(
+            labelColor: AppColors.primaryGreenDark,
+            unselectedLabelColor: AppColors.textSecondary,
+            indicatorColor: AppColors.primaryGreen,
+            indicatorWeight: 3,
+            labelStyle: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+            tabs: [
+              Tab(text: '🌾 My Farm'),
+              Tab(text: '🐃 My Livestock'),
+            ],
+          ),
+        ),
+        body: TabBarView(
+          children: [
+            farmState.status == FarmStatus.loading && farm == null
+                ? const Center(child: CircularProgressIndicator(color: AppColors.primaryGreen))
+                : RefreshIndicator(
+                    color: AppColors.primaryGreen,
+                    onRefresh: () => ref.read(farmProvider.notifier).fetchMyFarm(),
+                    child: SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 16.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (farm != null) ...[
+                            // 1. Farm Profile Header Card
+                            _buildFarmHeaderCard(farm),
+                            const SizedBox(height: 16),
+
+                            // 2. Weather Advisory & Alert
+                            _buildAdvisoryCard(farm),
+                            const SizedBox(height: 16),
+
+                            // 3. Active Crop & Sowing Progress Card
+                            if (farm.crop != null) ...[
+                              _buildActiveCropCard(farm.crop!),
+                              const SizedBox(height: 16),
+
+                              // 4. Visual Agronomic Timeline Stepper
+                              _buildCropStageStepper(farm.crop!),
+                              const SizedBox(height: 16),
+                            ],
+
+                            // 5. Latest Leaf Crop Doctor Diagnosis Card (Week 12)
+                            if (farmState.latestDiagnosis != null) ...[
+                              _buildLeafDoctorCard(farmState.latestDiagnosis!),
+                              const SizedBox(height: 16),
+                            ],
+
+                            // 6. Quick Farm Action Buttons
+                            _buildQuickActionRow(context),
+                            const SizedBox(height: 16),
+
+                            // 7. Recent Activities Log
+                            _buildRecentActivitiesCard(farm),
+                            const SizedBox(height: 16),
+
+                            // 8. Expenses & Financial Breakdown
+                            _buildFinancialSummaryCard(farm),
+                            const SizedBox(height: 32),
+                          ] else ...[
+                            const Center(
+                              child: Padding(
+                                padding: EdgeInsets.all(32.0),
+                                child: Text(
+                                  'No farm data available. Please check your connection.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(color: AppColors.textSecondary),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+            const MyLivestockView(),
+          ],
+        ),
+      ),
     );
   }
 

@@ -9,6 +9,7 @@ import 'package:villagenova/models/resident_model.dart';
 class HomeScreen extends ConsumerStatefulWidget {
   final Future<void> Function() onOpenAskAI;
   final Future<void> Function() onOpenMySpace;
+  final Future<void> Function()? onOpenLivestock;
   final Future<void> Function() onOpenVillage;
   final Future<void> Function() onOpenSchemes;
   final Future<void> Function() onOpenNotifications;
@@ -17,6 +18,7 @@ class HomeScreen extends ConsumerStatefulWidget {
     super.key,
     required this.onOpenAskAI,
     required this.onOpenMySpace,
+    this.onOpenLivestock,
     required this.onOpenVillage,
     required this.onOpenSchemes,
     required this.onOpenNotifications,
@@ -68,6 +70,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
               // 5. Quick Activity Buttons
               _buildQuickActionButtons(),
+              const SizedBox(height: 16),
+
+              // 5b. Week 18: My Livestock & Dairy Summary Card
+              _buildLivestockSummaryCard(dashboard),
               const SizedBox(height: 16),
 
               // 6. Community & Schemes Row
@@ -615,6 +621,84 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildLivestockSummaryCard(HomeDashboardModel? dashboard) {
+    final herdCount = dashboard?.livestockCount ?? 2;
+    final todayMilk = dashboard?.todayMilkLiters ?? 8.6;
+    final dueVaccines = dashboard?.dueVaccinationsCount ?? 2;
+
+    return StitchCard(
+      backgroundColor: const Color(0xFFFFFBEB),
+      borderColor: const Color(0xFFFDE68A),
+      padding: const EdgeInsets.all(14),
+      onTap: () async {
+        final openFn = widget.onOpenLivestock ?? widget.onOpenMySpace;
+        await openFn();
+        if (mounted) {
+          ref.read(homeProvider.notifier).fetchHomeDashboard();
+        }
+      },
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFEF3C7),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Text('🐃', style: TextStyle(fontSize: 24)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'My Livestock & Dairy',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF78350F),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$herdCount animals • ${todayMilk.toStringAsFixed(1)} L milk today',
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF92400E),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (dueVaccines > 0) ...[
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEE2E2),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFFCA5A5)),
+              ),
+              child: Text(
+                '$dueVaccines due',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFFB91C1C),
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(width: 4),
+          const Icon(Icons.chevron_right, color: Color(0xFF92400E), size: 22),
+        ],
       ),
     );
   }

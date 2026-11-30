@@ -313,6 +313,98 @@ async def execute_action_card(
             )
         )
 
+    elif action_type == "cattle_deworming":
+        res = await dispatcher.execute_tool(
+            "get_deworming_schedule",
+            {
+                "species": str(payload.get("species", "buffalo")),
+                "age_months": int(payload.get("age_months", 36)),
+                "lactation_stage": str(payload.get("lactation_stage", "milking")),
+                "last_deworming_date": payload.get("last_deworming_date"),
+            },
+        )
+        return APIResponse(
+            data=ActionExecutionResponse(
+                action_id=action_req.action_id,
+                action_type=action_type,
+                feedback_message="💊 Compiled ICAR-IVRI species & pregnancy-safe deworming schedule.",
+                action_status="retrieved",
+                result_data=res.data or {},
+            )
+        )
+
+    elif action_type == "cattle_feed":
+        res = await dispatcher.execute_tool(
+            "get_seasonal_feed_guidance",
+            {
+                "species": str(payload.get("species", "buffalo")),
+                "lactation_stage": str(payload.get("lactation_stage", "milking")),
+                "daily_milk_liters": float(payload.get("daily_milk_liters", 8.5)),
+                "season": str(payload.get("season", "monsoon_kharif")),
+                "available_crop_residue": str(payload.get("available_crop_residue", "Soybean")),
+            },
+        )
+        return APIResponse(
+            data=ActionExecutionResponse(
+                action_id=action_req.action_id,
+                action_type=action_type,
+                feedback_message="🌾 Calculated ICAR-NDRI balanced daily dairy feed & mineral ration.",
+                action_status="retrieved",
+                result_data=res.data or {},
+            )
+        )
+
+    elif action_type == "vet_emergency":
+        res_ctx = await build_resident_context(current_user.user_id, db)
+        res = await dispatcher.execute_tool(
+            "get_veterinary_emergency_contact",
+            {
+                "village": str(payload.get("village") or res_ctx.get("village", "Ananthagiri")),
+                "district": str(payload.get("district") or res_ctx.get("district", "Vikarabad")),
+                "symptom": payload.get("symptom"),
+            },
+        )
+        return APIResponse(
+            data=ActionExecutionResponse(
+                action_id=action_req.action_id,
+                action_type=action_type,
+                feedback_message="🚑 Loaded 1962 Pashu Sanjeevani MVU emergency helpline & safe first-aid steps.",
+                action_status="retrieved",
+                result_data=res.data or {},
+            )
+        )
+
+    elif action_type == "log_milk":
+        from app.schemas.livestock import MilkYieldLogRequest
+        from app.services.livestock import livestock_service
+
+        entry = livestock_service.log_milk_yield(
+            user_id=str(current_user.user_id),
+            payload=MilkYieldLogRequest(
+                livestock_id=payload.get("livestock_id"),
+                milk_liters=float(payload.get("milk_liters", 4.5)),
+                milking_session=str(payload.get("milking_session", "morning")),
+                fat_percentage=(
+                    float(payload["fat_percentage"])
+                    if payload.get("fat_percentage") is not None
+                    else None
+                ),
+                notes=action_req.notes or "Quick-logged via Cattle Specialist AI card",
+            ),
+        )
+        return APIResponse(
+            data=ActionExecutionResponse(
+                action_id=action_req.action_id,
+                action_type=action_type,
+                feedback_message=(
+                    f"🥛 Logged {entry.milk_liters} L ({entry.milking_session}) for {entry.animal_name} "
+                    f"— Est. Vijaya Dairy payout: ₹{entry.estimated_payout_inr:.0f}."
+                ),
+                action_status="completed",
+                result_data=entry.model_dump(mode="json"),
+            )
+        )
+
     elif action_type == "view_bulletin":
         cat = payload.get("category")
         res = await dispatcher.execute_tool(

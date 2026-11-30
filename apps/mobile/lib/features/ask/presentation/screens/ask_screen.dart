@@ -243,6 +243,7 @@ class _AskVillageNovaScreenState extends ConsumerState<AskVillageNovaScreen> {
       'What should I do today?',
       'Check mandi prices',
       'Pest on soybean leaves',
+      'Cattle FMD & feed guide',
       'PM-KISAN status',
     ];
 

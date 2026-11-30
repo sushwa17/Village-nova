@@ -444,6 +444,255 @@ def generate_scheme_deadline_digest(
     return digest.model_dump(mode="json")
 
 
+def get_deworming_schedule(
+    species: str = "buffalo",
+    age_months: int = 36,
+    lactation_stage: str = "milking",
+    last_deworming_date: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Week 18 Cattle Specialist Tool #1:
+    Returns ICAR-NIANP age-, species-, and pregnancy-safe deworming schedules,
+    anthelmintic dosing guidelines, and milk withdrawal precautions.
+    """
+    from datetime import date as dt_date, timedelta as dt_timedelta
+
+    sp = (species or "buffalo").strip().lower()
+    stage = (lactation_stage or "milking").strip().lower()
+    today = dt_date.today()
+
+    if last_deworming_date:
+        try:
+            last_dt = dt_date.fromisoformat(last_deworming_date[:10])
+        except ValueError:
+            last_dt = today - dt_timedelta(days=75)
+    else:
+        last_dt = today - dt_timedelta(days=76)
+
+    if age_months <= 6 or stage == "calf":
+        cadence_days = 30
+        drug = "Piperazine Citrate (Days 10–14) / Pyrantel Pamoate or Fenbendazole oral suspension"
+        dosage = "10 mg/kg body weight for Pyrantel or 5 mg/kg for Fenbendazole (single morning oral dose)"
+        pregnancy_note = "Calf protocol: repeat monthly until 6 months of age, then shift to quarterly schedule."
+        withdrawal_note = "Not applicable for calves; ensure colostrum & clean drinking water."
+        steps = [
+            "1st dose at 10–14 days age against Toxocara vitulorum (roundworms).",
+            "Repeat every 30 days until 6 months of age, rotating salt under vet guidance.",
+            "Give 1st FMD vaccine at 4 months and Brucellosis (S19) for female calves at 4–8 months.",
+        ]
+    elif stage == "pregnant":
+        cadence_days = 90
+        drug = "Fenbendazole 1.5g–3g Oral Bolus (Pregnancy-Safe)"
+        dosage = "5 mg/kg body weight (e.g. 2.5g bolus for ~500 kg buffalo; 1.8g for ~360 kg cow) after vet check"
+        pregnancy_note = (
+            "SAFETY WARNING: Avoid Albendazole in the 1st trimester (teratogenic risk) and avoid "
+            "Levamisole in late gestation. Use Fenbendazole only after confirming dosage with Mandal Vet."
+        )
+        withdrawal_note = "Zero milk withdrawal for Fenbendazole at recommended dose; confirm dry-off plan 60 days pre-calving."
+        steps = [
+            "Give pregnancy-safe Fenbendazole bolus early morning before green fodder.",
+            "Deworm again 2–3 weeks after calving to boost peak lactation appetite.",
+            "Supplement 50g/day chelated mineral mixture + bypass fat in last 60 days of pregnancy.",
+        ]
+    elif sp in {"goat", "sheep"}:
+        cadence_days = 90
+        drug = "Fenbendazole oral suspension or Ivermectin oral drench (rotate annually)"
+        dosage = "Fenbendazole 5 mg/kg or Ivermectin 0.2 mg/kg body weight orally"
+        pregnancy_note = "Prefer Fenbendazole for pregnant does/ewes; avoid Albendazole in early pregnancy."
+        withdrawal_note = "Observe 7–14 day meat/milk withdrawal for Ivermectin; check bottle label."
+        steps = [
+            "Deworm entire flock together before monsoon (May–Jun) and post-monsoon (Oct–Nov).",
+            "Inspect lower eyelid color (FAMACHA check) for pale anemia caused by Haemonchus worms.",
+            "Avoid grazing on wet dew-covered grass early morning when worm larvae peak.",
+        ]
+    else:
+        cadence_days = 90
+        drug = "Fenbendazole (5 mg/kg) or Albendazole (7.5 mg/kg); Triclabendazole for liver fluke in marshy zones"
+        dosage = "3g bolus for 450–550 kg Murrah buffalo; 1.5g–2g bolus for 300–400 kg dairy cow"
+        pregnancy_note = "Confirm animal is non-pregnant before using Albendazole; switch to Fenbendazole if pregnancy suspected."
+        withdrawal_note = "Albendazole: follow 72-hour milk precaution; Fenbendazole: minimal withdrawal at standard dose."
+        steps = [
+            "Administer early morning on empty stomach with jaggery/water for full absorption.",
+            "Repeat strictly every 90 days (Pre-Monsoon, Post-Monsoon, Winter, Summer).",
+            "Submit fecal sample at Mandal Vet Hospital every 6 months if animal shows rough coat or drop in milk fat.",
+        ]
+
+    next_due = last_dt + dt_timedelta(days=cadence_days)
+    days_until_due = (next_due - today).days
+
+    return {
+        "species": sp,
+        "age_months": age_months,
+        "lactation_stage": stage,
+        "recommended_anthelmintic": drug,
+        "dosage_guideline": dosage,
+        "cadence_days": cadence_days,
+        "last_deworming_date": last_dt.isoformat(),
+        "next_due_date": next_due.isoformat(),
+        "days_until_due": days_until_due,
+        "pregnancy_safety_note": pregnancy_note,
+        "milk_withdrawal_note": withdrawal_note,
+        "protocol_steps": steps,
+        "source": "ICAR-IVRI & DAHD National Livestock Health Deworming Protocol",
+    }
+
+
+def get_seasonal_feed_guidance(
+    species: str = "buffalo",
+    lactation_stage: str = "milking",
+    daily_milk_liters: float = 8.5,
+    season: str = "monsoon_kharif",
+    available_crop_residue: str = "Soybean",
+) -> Dict[str, Any]:
+    """
+    Week 18 Cattle Specialist Tool #2:
+    Computes ICAR-NDRI/NIANP balanced daily dairy rations (green fodder, dry crop-residue straw,
+    concentrate mix, mineral mixture, water) adapted to season and farm residue availability.
+    """
+    sp = (species or "buffalo").strip().lower()
+    stage = (lactation_stage or "milking").strip().lower()
+    seas = (season or "monsoon_kharif").strip().lower()
+    residue = (available_crop_residue or "Soybean").strip()
+
+    if sp in {"goat", "sheep"}:
+        green_kg = 2.5
+        dry_kg = 0.8
+        concentrate_kg = round(0.25 + (0.2 * daily_milk_liters if stage == "milking" else 0.1), 2)
+        mineral_g = 15
+        water_liters = 8
+    else:
+        maintenance_conc = 1.5 if sp == "buffalo" else 1.25
+        per_liter_conc = 0.40 if sp == "buffalo" else 0.35
+        pregnancy_bonus = 1.25 if stage == "pregnant" else 0.0
+        milk_conc = per_liter_conc * max(0.0, daily_milk_liters) if stage == "milking" else 0.0
+        concentrate_kg = round(maintenance_conc + milk_conc + pregnancy_bonus, 2)
+        green_kg = 22.0 if sp == "buffalo" else 18.0
+        dry_kg = 6.0 if sp == "buffalo" else 5.0
+        mineral_g = 50
+        water_liters = 85 if "summer" in seas else 65
+
+    if "summer" in seas:
+        seasonal_tip = (
+            "Summer Heat-Stress Ration: Feed 60% of roughage during cooler evening/night hours, "
+            "add 50g electrolytes + sodium bicarbonate buffer, provide shaded cool water 4x daily, and mist shed roof."
+        )
+    elif "winter" in seas or "rabi" in seas:
+        seasonal_tip = (
+            "Winter/Rabi Ration: Include berseem/lucerne legume green fodder + 100g jaggery or mustard cake "
+            "for energy warmth; offer lukewarm drinking water in early morning."
+        )
+    else:
+        seasonal_tip = (
+            "Monsoon/Kharif Ration: Mix chaffed dry straw (30–40%) with lush green fodder to prevent watery dung "
+            "and frothy bloat; keep fodder dry & off damp floors to avoid fungal aflatoxin contamination."
+        )
+
+    residue_tip = (
+        f"Farm Synergy ({residue} Residue): Chaff sun-dried {residue} straw/bhusa to 2–3 cm pieces and blend "
+        f"with green Hybrid Napier or fodder maize; avoid feeding mouldy or rain-soaked stalks."
+    )
+
+    return {
+        "species": sp,
+        "lactation_stage": stage,
+        "daily_milk_liters": daily_milk_liters,
+        "season": seas,
+        "daily_ration": {
+            "chaffed_green_fodder_kg": green_kg,
+            "dry_fodder_straw_kg": dry_kg,
+            "balanced_concentrate_mix_kg": concentrate_kg,
+            "chelated_mineral_mixture_grams": mineral_g,
+            "iodized_salt_grams": 30 if sp not in {"goat", "sheep"} else 8,
+            "clean_drinking_water_liters": water_liters,
+        },
+        "feeding_schedule": [
+            f"Morning (5:30 AM): {round(concentrate_kg * 0.5, 2)} kg concentrate + {round(mineral_g * 0.5)}g mineral mix during milking, followed by half chaffed green+dry fodder.",
+            "Mid-day (12:30 PM): Fresh clean drinking water + dry straw / chaffed stover.",
+            f"Evening (5:30 PM): {round(concentrate_kg * 0.5, 2)} kg concentrate + {round(mineral_g * 0.5)}g mineral mix, followed by evening green+dry roughage.",
+        ],
+        "seasonal_advisory": seasonal_tip,
+        "crop_residue_synergy": residue_tip,
+        "source": "ICAR-NDRI Karnal & NIANP Bengaluru Ration Balancing Guidelines",
+    }
+
+
+def get_veterinary_emergency_contact(
+    village: str = "Ananthagiri",
+    district: str = "Vikarabad",
+    symptom: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Week 18 Cattle Specialist Tool #3:
+    Returns toll-free 1962 Pashu Sanjeevani Mobile Veterinary Unit (MVU) contacts,
+    Mandal Veterinary Hospital details, safe first-aid triage, and strict vet safety guardrails.
+    """
+    sym = (symptom or "").strip().lower()
+    if any(w in sym for w in ["bloat", "swollen stomach", "gas", "tympany"]):
+        triage = [
+            "Keep the animal standing upright and walk slowly if mild; DO NOT let it lie flat on its side.",
+            "Withhold all green legumes, concentrate, and water until veterinarian arrives.",
+            "Keep mouth open gently with a smooth wooden bit tied across the jaw to help eructation (belching) while 1962 MVU is en route.",
+        ]
+        urgency = "CRITICAL — Call 1962 immediately (frothy bloat can turn fatal within 1–2 hours)."
+    elif any(w in sym for w in ["fmd", "mouth", "blister", "hoof", "drool", "saliva"]):
+        triage = [
+            "Isolate the affected animal immediately in a separate dry shade away from healthy cattle.",
+            "Wash mouth and foot lesions gently with mild potassium permanganate (1:1000 light pink) solution.",
+            "Offer soft gruel (rice/ragi kanjee) and clean water; notify Mandal Vet for ring vaccination.",
+        ]
+        urgency = "HIGH — Isolate animal & alert 1962 / Mandal Veterinary Officer."
+    elif any(w in sym for w in ["mastitis", "udder", "clot", "blood in milk"]):
+        triage = [
+            "Strip out affected quarter gently into a separate bucket (never onto shed floor) and dispose safely.",
+            "Apply clean cold-water compress to inflamed udder while awaiting vet culture/treatment.",
+            "Wash milker hands & dip teats in povidone-iodine post-milking.",
+        ]
+        urgency = "HIGH — Prompt veterinary treatment saves permanent udder productivity."
+    elif any(w in sym for w in ["calving", "labor", "delivery", "prolapse"]):
+        triage = [
+            "Keep animal in a clean, bedded quiet area; do NOT pull calf forcefully with ropes.",
+            "Wash perineal area with clean warm water; wait max 2 hours after water-bag breaks before emergency vet intervention.",
+            "Call 1962 MVU immediately if abnormal presentation or prolonged straining occurs.",
+        ]
+        urgency = "CRITICAL — Obstetric emergency; dispatch 1962 Mobile Veterinary Unit immediately."
+    else:
+        triage = [
+            "Move the animal to clean shade, check rectal/ear warmth, and offer clean drinking water with electrolytes if alert.",
+            "Isolate from healthy herd if high fever, nasal discharge, or sudden diarrhea is present.",
+            "Keep Bharat Pashudhan ear-tag number & vaccination history ready when calling 1962.",
+        ]
+        urgency = "PROMPT — Dial 1962 Pashu Sanjeevani for free doorstep Mobile Veterinary Unit visit."
+
+    return {
+        "primary_helpline": "1962",
+        "helpline_name": "Pashu Sanjeevani — Toll-Free 1962 Mobile Veterinary Unit (MVU)",
+        "availability": "24x7 Emergency Dispatch (Free Doorstep Vet Ambulance)",
+        "village": village,
+        "district": district,
+        "nearest_centers": [
+            {
+                "name": f"Mandal Veterinary Hospital, {district}",
+                "distance_km": 6.2,
+                "timings": "9:00 AM – 4:00 PM (Mon–Sat) + 1962 On-Call",
+                "services": "Free NADCP FMD/HS Vaccines, AI Breeding, Blood & Fecal Lab, Surgery",
+            },
+            {
+                "name": f"Primary Veterinary Sub-Centre, {village}",
+                "distance_km": 1.1,
+                "timings": "9:00 AM – 2:00 PM (Mon–Sat)",
+                "services": "First-Aid, Deworming Bolus, Ear-Tagging, Pregnancy Diagnosis",
+            },
+        ],
+        "urgency_level": urgency,
+        "safe_first_aid_steps": triage,
+        "safety_guardrail": (
+            "IMPORTANT: Never inject unprescribed antibiotics, steroids, or banned oxytocin for milk letdown. "
+            "Always follow registered veterinarian dosing and milk withdrawal periods."
+        ),
+        "source": "Department of Animal Husbandry & Dairying (DAHD) & Telangana Animal Husbandry Dept (1962 MVU)",
+    }
+
+
 # Tool Declarations Manifest for Gemini and Dispatcher
 TOOL_MANIFEST: List[Dict[str, Any]] = [
     {
@@ -632,5 +881,50 @@ TOOL_MANIFEST: List[Dict[str, Any]] = [
             "required": []
         },
         "callable": generate_scheme_deadline_digest
+    },
+    {
+        "name": "get_deworming_schedule",
+        "description": "Get ICAR-NIANP livestock deworming schedule, pregnancy safety warnings, and recommended dosing intervals.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "species": {"type": "string", "description": "Animal species: buffalo, cow, goat, sheep"},
+                "age_months": {"type": "integer", "description": "Animal age in months"},
+                "lactation_stage": {"type": "string", "description": "milking, pregnant, dry, calf, heifer"},
+                "last_deworming_date": {"type": "string", "description": "Optional ISO date YYYY-MM-DD of previous deworming"}
+            },
+            "required": ["species"]
+        },
+        "callable": get_deworming_schedule
+    },
+    {
+        "name": "get_seasonal_feed_guidance",
+        "description": "Calculate balanced daily green fodder, dry roughage, concentrate feed, and mineral mix ration for livestock.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "species": {"type": "string", "description": "buffalo, cow, goat, sheep"},
+                "lactation_stage": {"type": "string", "description": "milking, pregnant, dry, calf"},
+                "daily_milk_liters": {"type": "number", "description": "Current daily milk yield in liters"},
+                "season": {"type": "string", "description": "monsoon_kharif, winter_rabi, summer"},
+                "available_crop_residue": {"type": "string", "description": "Crop residue on farm (e.g. Soybean, Paddy, Maize)"}
+            },
+            "required": ["species"]
+        },
+        "callable": get_seasonal_feed_guidance
+    },
+    {
+        "name": "get_veterinary_emergency_contact",
+        "description": "Get 1962 Pashu Sanjeevani Mobile Vet helpline, nearest Mandal Vet Hospital, and safe emergency triage.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "village": {"type": "string", "description": "Village name"},
+                "district": {"type": "string", "description": "District name"},
+                "symptom": {"type": "string", "description": "Observed emergency symptom (e.g. bloat, mouth blisters, fever, calving)"}
+            },
+            "required": ["village"]
+        },
+        "callable": get_veterinary_emergency_contact
     }
 ]

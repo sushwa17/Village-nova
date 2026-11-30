@@ -35,3 +35,6 @@ class HomeDashboardPayload(BaseModel):
     scheme_matches_count: int = 0
     tracked_schemes_count: int = 0
     unread_notifications_count: int = 0
+    livestock_count: int = 0
+    today_milk_liters: float = 0.0
+    due_vaccinations_count: int = 0

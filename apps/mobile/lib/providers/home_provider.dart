@@ -91,6 +91,9 @@ class HomeNotifier extends StateNotifier<HomeState> {
         schemeMatchesCount: state.dashboard!.schemeMatchesCount,
         trackedSchemesCount: state.dashboard!.trackedSchemesCount,
         unreadNotificationsCount: state.dashboard!.unreadNotificationsCount,
+        livestockCount: state.dashboard!.livestockCount,
+        todayMilkLiters: state.dashboard!.todayMilkLiters,
+        dueVaccinationsCount: state.dashboard!.dueVaccinationsCount,
       ),
     );
   }

@@ -341,7 +341,11 @@ Guidelines:
             )
 
         # 3. Pest / Leaf Doctor Query
-        if any(w in query for w in ["pest", "disease", "leaf", "yellow", "worm", "insect", "పురుగు", "ఆకు"]):
+        is_livestock_query = any(
+            w in query
+            for w in ["cattle", "buffalo", "cow", "goat", "sheep", "livestock", "deworm", "fmd", "1962", "గేదె", "ఆవు", "పశువు"]
+        )
+        if not is_livestock_query and any(w in query for w in ["pest", "disease", "leaf", "yellow", "worm", "insect", "పురుగు", "ఆకు"]):
             citations = [
                 SourceCitation(
                     title="PJTSAU Krishi Vigyan Kendra (KVK) Vikarabad Advisory",
@@ -499,6 +503,141 @@ Guidelines:
                 follow_up_questions=[
                     "Set a Telugu voice reminder 7 days before the deadline?",
                     "Show my tracked PM-KISAN application status?",
+                ],
+            )
+
+        # 3c. Cattle & Livestock Specialist Query (Week 18: Deworming, Seasonal Feed, FMD Vaccines, 1962 Vet)
+        is_scheme_query = any(w in query for w in ["scheme", "schemes", "subsidy", "subsidies", "grant", "loan", "credit", "పథకం", "సబ్సిడీ"])
+        if not is_scheme_query and any(
+            w in query
+            for w in [
+                "cattle", "buffalo", "cow", "goat", "sheep", "livestock", "milk", "dairy",
+                "fmd", "vaccine", "vaccination", "deworm", "deworming", "fodder", "feed",
+                "ration", "vet", "veterinary", "1962", "bloat", "mastitis", "calf",
+                "గేదె", "ఆవు", "పాలు", "టీకా", "పశువు",
+            ]
+        ):
+            from app.agents.tools import (
+                get_deworming_schedule,
+                get_seasonal_feed_guidance,
+                get_veterinary_emergency_contact,
+            )
+
+            livestock_ctx = resident_context.get("livestock") or {}
+            animals_list = livestock_ctx.get("animals") or []
+            primary_animal = animals_list[0] if animals_list else {
+                "id": None,
+                "name": "Lakshmi",
+                "species": "buffalo",
+                "breed": "Murrah",
+                "age_months": 48,
+                "lactation_stage": "milking",
+                "today_milk_liters": 8.6,
+            }
+            sp = primary_animal.get("species", "buffalo")
+            stage = primary_animal.get("lactation_stage", "milking")
+            age_m = int(primary_animal.get("age_months", 48))
+            milk_l = float(primary_animal.get("today_milk_liters") or livestock_ctx.get("today_milk_liters") or 8.5)
+            district = resident_context.get("district", "Vikarabad")
+
+            is_emergency = any(
+                w in query for w in ["emergency", "1962", "vet", "veterinary", "bloat", "mastitis", "fever", "sick", "calving", "blister"]
+            )
+            is_deworm = any(w in query for w in ["deworm", "deworming", "worm", "vaccine", "vaccination", "fmd", "టీకా"])
+
+            vet_info = get_veterinary_emergency_contact(village=village, district=district, symptom=user_message)
+            deworm_info = get_deworming_schedule(species=sp, age_months=age_m, lactation_stage=stage)
+            feed_info = get_seasonal_feed_guidance(
+                species=sp,
+                lactation_stage=stage,
+                daily_milk_liters=milk_l,
+                season="monsoon_kharif",
+                available_crop_residue=crop_name,
+            )
+
+            herd_size = livestock_ctx.get("herd_size", len(animals_list) or 2)
+            next_vac = livestock_ctx.get("next_due_vaccine") or f"{primary_animal['name']}: FMD NADCP booster"
+            ration = feed_info["daily_ration"]
+
+            if is_emergency:
+                msg = (
+                    f"🚑 Veterinary Emergency Guidance for {village} ({district}): "
+                    f"Dial toll-free **1962 (Pashu Sanjeevani MVU)** immediately for a free doorstep veterinary ambulance. "
+                    f"{vet_info['urgency_level']} First step: {vet_info['safe_first_aid_steps'][0]}"
+                )
+                why_text = f"{vet_info['safety_guardrail']} Nearest center: {vet_info['nearest_centers'][0]['name']}."
+            elif is_deworm:
+                msg = (
+                    f"🐄 Cattle Specialist Schedule for your herd ({herd_size} animals; {primary_animal['name']} — "
+                    f"{primary_animal['breed']} {sp.title()}): Next vaccine priority is {next_vac}. "
+                    f"Deworming guidance: {deworm_info['recommended_anthelmintic']} ({deworm_info['dosage_guideline']})."
+                )
+                why_text = f"{deworm_info['pregnancy_safety_note']} Free NADCP FMD vaccines are delivered via 1962 / Mandal Vet."
+            else:
+                msg = (
+                    f"🥛 Cattle Specialist Dairy & Feed Plan for {primary_animal['name']} ({primary_animal['breed']} {sp.title()}, "
+                    f"{milk_l} L/day): Feed {ration['chaffed_green_fodder_kg']} kg chaffed green fodder + "
+                    f"{ration['dry_fodder_straw_kg']} kg {crop_name} straw + {ration['balanced_concentrate_mix_kg']} kg dairy concentrate "
+                    f"+ {ration['chelated_mineral_mixture_grams']}g mineral mix daily."
+                )
+                why_text = f"{feed_info['seasonal_advisory']} {feed_info['crop_residue_synergy']}"
+
+            return AskResponsePayload(
+                message=msg,
+                actions=[
+                    ActionItem(
+                        id="cat_deworm",
+                        title="💊 View ICAR Deworming Schedule & Pregnancy-Safe Dosing",
+                        action_type="cattle_deworming",
+                        payload={"species": sp, "age_months": age_m, "lactation_stage": stage},
+                    ),
+                    ActionItem(
+                        id="cat_feed",
+                        title=f"🌾 Get Balanced {crop_name}-Straw Monsoon Dairy Ration",
+                        action_type="cattle_feed",
+                        payload={
+                            "species": sp,
+                            "lactation_stage": stage,
+                            "daily_milk_liters": milk_l,
+                            "available_crop_residue": crop_name,
+                        },
+                    ),
+                    ActionItem(
+                        id="cat_vet",
+                        title="🚑 1962 Pashu Sanjeevani Vet Emergency & First-Aid",
+                        action_type="vet_emergency",
+                        payload={"village": village, "district": district, "symptom": user_message},
+                    ),
+                    ActionItem(
+                        id="cat_milk",
+                        title=f"🥛 Quick-Log 4.5L Milk Yield for {primary_animal['name']}",
+                        action_type="log_milk",
+                        payload={
+                            "livestock_id": primary_animal.get("id"),
+                            "milk_liters": 4.5,
+                            "milking_session": "morning",
+                            "fat_percentage": 7.2 if sp == "buffalo" else 4.2,
+                        },
+                    ),
+                ],
+                why_advisory=why_text,
+                sources=[
+                    SourceCitation(
+                        title="DAHD National Animal Disease Control Programme (NADCP) & 1962 MVU",
+                        source_type="govt_gazette",
+                        timestamp="Active 2026–27 Protocol",
+                        url="https://dahd.nic.in",
+                    ),
+                    SourceCitation(
+                        title="ICAR-NDRI & NIANP Dairy Nutrition & Deworming Guidelines",
+                        source_type="university_advisory",
+                        timestamp="2026 Extension Manual",
+                        url="https://ndri.res.in",
+                    ),
+                ],
+                follow_up_questions=[
+                    "When is Lakshmi's next free NADCP FMD vaccination due?",
+                    "What is the pregnancy-safe deworming dose for my Gir cow Gauri?",
                 ],
             )
 

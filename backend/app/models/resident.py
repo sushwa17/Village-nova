@@ -41,6 +41,7 @@ class ResidentProfile(Base):
     farms = relationship("Farm", back_populates="resident", cascade="all, delete-orphan")
     tasks = relationship("Task", back_populates="resident", cascade="all, delete-orphan")
     conversations = relationship("Conversation", back_populates="resident", cascade="all, delete-orphan")
+    livestock_profiles = relationship("LivestockProfile", back_populates="resident", cascade="all, delete-orphan")
 
 
 class ResidentRole(Base):
