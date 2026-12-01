@@ -405,6 +405,86 @@ async def execute_action_card(
             )
         )
 
+    elif action_type == "education_scholarships":
+        res = await dispatcher.execute_tool(
+            "match_student_scholarships",
+            {
+                "grade_level": str(payload.get("grade_level", "inter_12")),
+                "family_income_inr": int(payload.get("family_income_inr", 150000)),
+                "is_girl_student": bool(payload.get("is_girl_student", False)),
+            },
+        )
+        return APIResponse(
+            data=ActionExecutionResponse(
+                action_id=action_req.action_id,
+                action_type=action_type,
+                feedback_message="🎓 Matched eligible central & Telangana rural scholarships from NSP & ePASS.",
+                action_status="retrieved",
+                result_data=res.data or {},
+            )
+        )
+
+    elif action_type == "education_career_roadmap":
+        res = await dispatcher.execute_tool(
+            "get_rural_career_roadmap",
+            {
+                "grade_level": str(payload.get("grade_level", "inter_12")),
+                "interest_area": str(payload.get("interest_area", "agriculture")),
+            },
+        )
+        return APIResponse(
+            data=ActionExecutionResponse(
+                action_id=action_req.action_id,
+                action_type=action_type,
+                feedback_message="🚀 Loaded rural youth career & skill tracks (Agri-Polytechnic, Drone ITI & Dairy Tech).",
+                action_status="retrieved",
+                result_data=res.data or {},
+            )
+        )
+
+    elif action_type == "education_exam_plan":
+        res = await dispatcher.execute_tool(
+            "get_exam_study_plan",
+            {
+                "target_exam": str(payload.get("target_exam", "TS POLYCET / Agri-Polytechnic")),
+                "days_remaining": int(payload.get("days_remaining", 45)),
+            },
+        )
+        return APIResponse(
+            data=ActionExecutionResponse(
+                action_id=action_req.action_id,
+                action_type=action_type,
+                feedback_message="📚 Built a practical daily rural study schedule and exam document checklist.",
+                action_status="retrieved",
+                result_data=res.data or {},
+            )
+        )
+
+    elif action_type == "education_scholarship_remind":
+        from app.schemas.education import ScholarshipReminderRequest
+        from app.services.education import education_service
+
+        res_ctx = await build_resident_context(current_user.user_id, db)
+        code = str(payload.get("scholarship_code", "ts_epass_postmatric"))
+        rem = education_service.schedule_scholarship_reminder(
+            user_id=str(current_user.user_id),
+            scholarship_code=code,
+            payload=ScholarshipReminderRequest(
+                days_before_deadline=int(payload.get("days_before_deadline", 7)),
+                language=str(payload.get("language", "te")),
+            ),
+            resident_name=res_ctx.get("resident_name", "Ravi"),
+        )
+        return APIResponse(
+            data=ActionExecutionResponse(
+                action_id=action_req.action_id,
+                action_type=action_type,
+                feedback_message=f"🔊 Scheduled localized voice deadline reminder for '{rem.scholarship_title}'.",
+                action_status="scheduled",
+                result_data=rem.model_dump(mode="json"),
+            )
+        )
+
     elif action_type == "view_bulletin":
         cat = payload.get("category")
         res = await dispatcher.execute_tool(

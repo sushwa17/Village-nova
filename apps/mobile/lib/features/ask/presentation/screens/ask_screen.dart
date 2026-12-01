@@ -315,6 +315,7 @@ class _AskVillageNovaScreenState extends ConsumerState<AskVillageNovaScreen> {
   Widget _buildQuickPromptsBar() {
     const prompts = [
       'What should I do today?',
+      'Scholarships for 10th & Inter',
       'Check mandi prices',
       'Pest on soybean leaves',
       'Cattle FMD & feed guide',

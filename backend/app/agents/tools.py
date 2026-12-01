@@ -5,7 +5,7 @@ Provides domain-specific tools for agriculture, weather, mandi market intelligen
 Leaf Crop Doctor pathology diagnosis, government schemes, and farm task management.
 """
 
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
 import datetime
 import logging
 
@@ -693,6 +693,122 @@ def get_veterinary_emergency_contact(
     }
 
 
+def match_student_scholarships(
+    grade_level: str = "inter_12",
+    family_income_inr: int = 150000,
+    is_girl_student: bool = False,
+) -> Dict[str, Any]:
+    """
+    Week 19 Education Specialist Tool #1:
+    Deterministically matches rural student scholarships (Telangana ePASS, NSP, PM-YASASVI,
+    NMMS, AICTE Pragati for Girls, PJTSAU Agri-Polytechnic) with zero hallucination.
+    """
+    from app.services.education import (
+        GRADE_LABELS,
+        SCHOLARSHIP_CATALOG,
+        evaluate_scholarship_match,
+    )
+
+    g = (grade_level or "inter_12").strip().lower()
+    if g not in GRADE_LABELS:
+        g = "inter_12"
+
+    matched = []
+    for s in SCHOLARSHIP_CATALOG:
+        is_el, score, reasons = evaluate_scholarship_match(
+            s,
+            grade_level=g,
+            family_income_inr=int(family_income_inr),
+            is_girl_student=bool(is_girl_student),
+        )
+        if is_el:
+            matched.append(
+                {
+                    "code": s["code"],
+                    "title": s["title"],
+                    "title_te": s["title_te"],
+                    "benefit_label": s["benefit_label"],
+                    "benefit_inr": s["benefit_inr"],
+                    "deadline_label": s["deadline_label"],
+                    "match_score": score,
+                    "reasons": reasons,
+                    "required_documents": s["required_documents"],
+                    "official_url": s["official_url"],
+                }
+            )
+    matched.sort(key=lambda item: (-item["match_score"], -item["benefit_inr"]))
+    return {
+        "grade_level": g,
+        "grade_label": GRADE_LABELS[g],
+        "family_income_inr": int(family_income_inr),
+        "is_girl_student": bool(is_girl_student),
+        "eligible_count": len(matched),
+        "scholarships": matched[:5],
+        "source": "National Scholarship Portal (NSP) & Telangana ePASS Official Guidelines 2026-27",
+    }
+
+
+def get_rural_career_roadmap(
+    grade_level: str = "inter_12",
+    interest_area: str = "agriculture",
+) -> Dict[str, Any]:
+    """
+    Week 19 Education Specialist Tool #2:
+    Returns high-demand rural youth career tracks (PJTSAU Agri-Polytechnic, Agri-Drone Pilot ITI,
+    Dairy Tech Diploma, TSPSC/DSC Study Circles, CSC Digital Skills) tailored to grade & interest.
+    """
+    from app.services.education import CAREER_TRACKS
+
+    g = (grade_level or "inter_12").strip().lower()
+    interest = (interest_area or "agriculture").strip().lower()
+
+    def _rank(track: Dict[str, Any]) -> Tuple[int, int]:
+        blob = f"{track['title']} {track['category']} {' '.join(track['highlights'])}".lower()
+        interest_hit = 0 if interest in blob else 1
+        grade_hit = 0 if g in track["target_grades"] else 1
+        return (interest_hit, grade_hit)
+
+    ranked = sorted(CAREER_TRACKS, key=_rank)
+    return {
+        "grade_level": g,
+        "interest_area": interest_area,
+        "recommended_tracks": ranked[:3],
+        "free_coaching_note": (
+            "BC / SC / ST / Minority Telangana Study Circles provide free residential coaching, "
+            "printed materials, and Sunday mock tests for POLYCET, Group-4 & DSC."
+        ),
+        "source": "PJTSAU, PVNRTVU, NSDC Skill India & Telangana Study Circles",
+    }
+
+
+def get_exam_study_plan(
+    target_exam: str = "TS POLYCET / Agri-Polytechnic",
+    days_remaining: int = 45,
+) -> Dict[str, Any]:
+    """
+    Week 19 Education Specialist Tool #3:
+    Builds a practical, low-stress daily study routine tailored to rural students balancing
+    school/college and household responsibilities.
+    """
+    days = max(7, min(365, int(days_remaining)))
+    return {
+        "target_exam": target_exam,
+        "days_remaining": days,
+        "daily_schedule": [
+            "Morning (5:30 AM – 6:45 AM): Core concept revision (Maths / Biology / Agri-Science) while fresh.",
+            "Afternoon / Commute (15 min): VillageNova 3-question bilingual daily practice quiz.",
+            "Evening (7:00 PM – 8:15 PM): Solve 20 previous-year MCQs + review mistake notebook.",
+            "Sunday (9:00 AM – 11:00 AM): Full timed mock paper + Lakshmi's weak-topic checklist.",
+        ],
+        "key_documents_to_prepare": [
+            "SSC / Inter Marks Memo",
+            "Rural School Study Certificate (Classes 4–10) for Farmer/Rural Quota",
+            "Updated MeeSeva Income & Community Certificate",
+        ],
+        "source": "Telangana SCERT & PJTSAU Exam Readiness Framework",
+    }
+
+
 # Tool Declarations Manifest for Gemini and Dispatcher
 TOOL_MANIFEST: List[Dict[str, Any]] = [
     {
@@ -926,5 +1042,45 @@ TOOL_MANIFEST: List[Dict[str, Any]] = [
             "required": ["village"]
         },
         "callable": get_veterinary_emergency_contact
+    },
+    {
+        "name": "match_student_scholarships",
+        "description": "Deterministically match rural students to eligible central & state scholarships (Telangana ePASS, NSP, PM-YASASVI, NMMS, AICTE Pragati for Girls, PJTSAU Agri-Polytechnic).",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "grade_level": {"type": "string", "description": "class_10, inter_12, iti_diploma, ug_degree, or skill_seeker"},
+                "family_income_inr": {"type": "integer", "description": "Annual household income in INR"},
+                "is_girl_student": {"type": "boolean", "description": "Whether matching for a girl student"}
+            },
+            "required": []
+        },
+        "callable": match_student_scholarships
+    },
+    {
+        "name": "get_rural_career_roadmap",
+        "description": "Recommend high-demand rural youth career & skill tracks (Agri-Polytechnic, Agri-Drone Pilot ITI, Dairy Tech Diploma, TSPSC/DSC, CSC Digital Operator).",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "grade_level": {"type": "string", "description": "Student grade level"},
+                "interest_area": {"type": "string", "description": "agriculture, drone, dairy, govt, or digital"}
+            },
+            "required": []
+        },
+        "callable": get_rural_career_roadmap
+    },
+    {
+        "name": "get_exam_study_plan",
+        "description": "Generate a practical daily study plan and document checklist for rural competitive or diploma entrance exams.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "target_exam": {"type": "string", "description": "Exam name (e.g. TS POLYCET, Agri-Polytechnic, EAMCET, TSPSC Group-4, DSC)"},
+                "days_remaining": {"type": "integer", "description": "Days remaining before exam"}
+            },
+            "required": []
+        },
+        "callable": get_exam_study_plan
     }
 ]

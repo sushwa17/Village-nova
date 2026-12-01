@@ -87,6 +87,10 @@ class HomeDashboardModel {
   final int livestockCount;
   final double todayMilkLiters;
   final int dueVaccinationsCount;
+  final int scholarshipMatchesCount;
+  final int studyStreakDays;
+  final int completedStudyMilestones;
+  final int totalStudyMilestones;
 
   const HomeDashboardModel({
     required this.greeting,
@@ -107,6 +111,10 @@ class HomeDashboardModel {
     this.livestockCount = 2,
     this.todayMilkLiters = 8.8,
     this.dueVaccinationsCount = 1,
+    this.scholarshipMatchesCount = 6,
+    this.studyStreakDays = 3,
+    this.completedStudyMilestones = 1,
+    this.totalStudyMilestones = 4,
   });
 
   factory HomeDashboardModel.fromJson(Map<String, dynamic> json) {
@@ -136,6 +144,10 @@ class HomeDashboardModel {
       livestockCount: json['livestock_count'] as int? ?? 2,
       todayMilkLiters: (json['today_milk_liters'] as num?)?.toDouble() ?? 8.8,
       dueVaccinationsCount: json['due_vaccinations_count'] as int? ?? 1,
+      scholarshipMatchesCount: json['scholarship_matches_count'] as int? ?? 6,
+      studyStreakDays: json['study_streak_days'] as int? ?? 3,
+      completedStudyMilestones: json['completed_study_milestones'] as int? ?? 1,
+      totalStudyMilestones: json['total_study_milestones'] as int? ?? 4,
     );
   }
 }

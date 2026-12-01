@@ -38,3 +38,7 @@ class HomeDashboardPayload(BaseModel):
     livestock_count: int = 0
     today_milk_liters: float = 0.0
     due_vaccinations_count: int = 0
+    scholarship_matches_count: int = 0
+    study_streak_days: int = 0
+    completed_study_milestones: int = 0
+    total_study_milestones: int = 0

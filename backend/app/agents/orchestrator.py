@@ -641,6 +641,143 @@ Guidelines:
                 ],
             )
 
+        # 3d. Education, Scholarships & Rural Youth Career Specialist (Week 19)
+        is_panchayat_query = any(w in query for w in ["panchayat", "power notice", "bulletin", "gram sabha"])
+        if not is_panchayat_query and any(
+            w in query
+            for w in [
+                "scholarship", "scholarships", "nmms", "yasasvi", "pragati", "polytechnic",
+                "agri-polytechnic", "iti", "diploma", "eamcet", "polycet", "tspsc", "dsc",
+                "study plan", "student", "college", "career", "agri-drone", "vidyalaxmi",
+                "స్కాలర్‌షిప్", "చదువు", "ఉద్యోగం", "డిప్లొమా", "విద్య",
+            ]
+        ):
+            from app.agents.tools import (
+                get_exam_study_plan,
+                get_rural_career_roadmap,
+                match_student_scholarships,
+            )
+
+            edu_ctx = resident_context.get("education") or {}
+            grade_level = str(edu_ctx.get("grade_level", "inter_12"))
+            if "10th" in query or "class 10" in query or "ssc" in query:
+                grade_level = "class_10"
+            elif "degree" in query or "ug" in query or "graduate" in query:
+                grade_level = "ug_degree"
+            elif "iti" in query or "diploma" in query:
+                grade_level = "iti_diploma"
+
+            is_girl = bool(edu_ctx.get("is_girl_student", False)) or any(
+                w in query for w in ["girl", "daughter", "female", "pragati", "బాలిక"]
+            )
+            income_inr = int(edu_ctx.get("family_income_inr", 150000))
+
+            sch_res = match_student_scholarships(
+                grade_level=grade_level,
+                family_income_inr=income_inr,
+                is_girl_student=is_girl,
+            )
+            interest = "agriculture"
+            if "drone" in query or "iti" in query:
+                interest = "drone"
+            elif "dairy" in query or "vet" in query:
+                interest = "dairy"
+            elif "tspsc" in query or "dsc" in query or "govt" in query or "job" in query:
+                interest = "govt"
+            elif "english" in query or "computer" in query or "csc" in query:
+                interest = "digital"
+
+            career_res = get_rural_career_roadmap(grade_level=grade_level, interest_area=interest)
+            study_res = get_exam_study_plan(
+                target_exam=str(edu_ctx.get("target_goal", "TS POLYCET / Agri-Polytechnic")),
+                days_remaining=45,
+            )
+
+            top_sch = sch_res["scholarships"][0] if sch_res["scholarships"] else None
+            top_track = career_res["recommended_tracks"][0] if career_res["recommended_tracks"] else None
+            is_career_q = any(w in query for w in ["career", "polytechnic", "iti", "drone", "diploma", "job", "dsc", "tspsc", "study plan"])
+
+            if is_career_q and top_track:
+                msg = (
+                    f"🚀 Rural Youth Career & Study Plan ({sch_res['grade_label']}): "
+                    f"Top matched track is **{top_track['title']}** ({top_track['duration_label']} • {top_track['fee_or_stipend']}). "
+                    f"Plus you qualify for {sch_res['eligible_count']} scholarship(s)"
+                    + (f", led by {top_sch['title']} ({top_sch['benefit_label']})." if top_sch else ".")
+                )
+                why_text = f"📚 Daily Tip: {study_res['daily_schedule'][0]} {career_res['free_coaching_note']}"
+            else:
+                msg = (
+                    f"🎓 Scholarship Specialist Match for {sch_res['grade_label']} "
+                    f"(Income <= ₹{income_inr:,}): Found **{sch_res['eligible_count']} eligible scholarship(s)**! "
+                    + (
+                        f"Top match: **{top_sch['title']}** ({top_sch['benefit_label']}, closes {top_sch['deadline_label']})."
+                        if top_sch
+                        else "Complete NSP One-Time Registration (OTR) early."
+                    )
+                )
+                why_text = (
+                    f"Required docs for {top_sch['title']}: {', '.join(top_sch['required_documents'][:3])}."
+                    if top_sch
+                    else "Keep Aadhaar, Income Certificate, and Bonafide ready before deadlines."
+                )
+
+            return AskResponsePayload(
+                message=msg,
+                actions=[
+                    ActionItem(
+                        id="edu_sch_match",
+                        title=f"🎓 View {sch_res['eligible_count']} Matched Scholarships & Documents",
+                        action_type="education_scholarships",
+                        payload={
+                            "grade_level": grade_level,
+                            "family_income_inr": income_inr,
+                            "is_girl_student": is_girl,
+                        },
+                    ),
+                    ActionItem(
+                        id="edu_career",
+                        title="🚀 Explore Agri-Polytechnic, Drone ITI & Youth Tracks",
+                        action_type="education_career_roadmap",
+                        payload={"grade_level": grade_level, "interest_area": interest},
+                    ),
+                    ActionItem(
+                        id="edu_plan",
+                        title="📚 Generate Daily Study Schedule & Quota Checklist",
+                        action_type="education_exam_plan",
+                        payload={"target_exam": "TS POLYCET / Agri-Polytechnic", "days_remaining": 45},
+                    ),
+                    ActionItem(
+                        id="edu_rem",
+                        title="🔊 Set Telugu Voice Reminder for Scholarship Deadline",
+                        action_type="education_scholarship_remind",
+                        payload={
+                            "scholarship_code": top_sch["code"] if top_sch else "ts_epass_postmatric",
+                            "days_before_deadline": 7,
+                            "language": resident_context.get("language", "te"),
+                        },
+                    ),
+                ],
+                why_advisory=why_text,
+                sources=[
+                    SourceCitation(
+                        title="National Scholarship Portal (NSP) & Telangana ePASS 2026-27",
+                        source_type="govt_gazette",
+                        timestamp="Active 2026–27 Admissions",
+                        url="https://scholarships.gov.in",
+                    ),
+                    SourceCitation(
+                        title="PJTSAU Telangana Agricultural Polytechnic & Skill India Digital",
+                        source_type="university_advisory",
+                        timestamp="2026–27 Prospectus",
+                        url="https://pjtsau.edu.in",
+                    ),
+                ],
+                follow_up_questions=[
+                    "Which scholarships can a girl student in Diploma apply for?",
+                    "How does the 40% Farmer Quota work in PJTSAU Agri-Polytechnic?",
+                ],
+            )
+
         # 4. Schemes & Financial Subsidies Query (Week 16 Deterministic Rule Engine)
         if any(
             w in query

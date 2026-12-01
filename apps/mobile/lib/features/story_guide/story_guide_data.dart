@@ -15,6 +15,7 @@ enum StoryGuideScreenId {
   home,
   myFarm,
   myLivestock,
+  myEducation,
   myVillage,
   schemes,
   schemeTracker,
@@ -164,6 +165,8 @@ class StoryGuideCatalog {
         return _myFarmSteps;
       case StoryGuideScreenId.myLivestock:
         return _myLivestockSteps;
+      case StoryGuideScreenId.myEducation:
+        return _myEducationSteps;
       case StoryGuideScreenId.myVillage:
         return _myVillageSteps;
       case StoryGuideScreenId.schemes:
@@ -383,10 +386,29 @@ class StoryGuideCatalog {
       actionLabelHi: 'सरकारी योजनाएँ देखें',
     ),
     StoryStep(
+      speaker: StorySpeaker.lakshmi,
+      titleEn: 'Chapter 6: Scholarships & Youth Careers',
+      titleTe: 'అధ్యాయం 6: స్కాలర్‌షిప్‌లు & యువత ఉపాధి',
+      titleHi: 'अध्याय 6: छात्रवृत्ति और युवा करियर',
+      messageEn:
+          'For school & college youth in your family, open "Learn" inside My Space! Match ePASS, NSP & AICTE Pragati scholarships, take today\'s 3-question bilingual quiz, and explore Agri-Polytechnic & Agri-Drone ITI tracks.',
+      messageTe:
+          'మీ కుటుంబంలోని విద్యార్థులు, యువత కోసం "నా స్థలం"లోని "విద్య" ట్యాబ్ తెరవండి! ePASS, NSP స్కాలర్‌షిప్‌లు, రోజువారీ క్విజ్ మరియు వ్యవసాయ పాలిటెక్నిక్ కోర్సులు ఇక్కడే ఉన్నాయి.',
+      messageHi:
+          'परिवार के छात्रों और युवाओं के लिए "शिक्षा" टैब खोलें! ePASS, NSP छात्रवृत्ति, रोज़ का द्विभाषी क्विज़ और एग्री-ड्रोन ITI ट्रैक यहीं मिलेंगी।',
+      tipEn: 'Tap the speaker button on any scholarship to get a Telugu/Hindi voice reminder before the deadline!',
+      tipTe: 'ఏ స్కాలర్‌షిప్‌కైనా స్పీకర్ బటన్ నొక్కి తెలుగు వాయిస్ రిమైండర్ సెట్ చేసుకోండి!',
+      tipHi: 'अंतिम तिथि से पहले वॉइस रिमाइंडर सेट करने के लिए स्पीकर बटन दबाएँ!',
+      actionKey: 'myEducation',
+      actionLabelEn: 'Open Education & Scholarships',
+      actionLabelTe: 'విద్య & స్కాలర్‌షిప్‌లు తెరవండి',
+      actionLabelHi: 'शिक्षा व छात्रवृत्ति खोलें',
+    ),
+    StoryStep(
       speaker: StorySpeaker.both,
-      titleEn: 'Chapter 6: Talk to Us Anytime!',
-      titleTe: 'అధ్యాయం 6: ఎప్పుడైనా మాతో మాట్లాడండి!',
-      titleHi: 'अध्याय 6: कभी भी हमसे बात करें!',
+      titleEn: 'Chapter 7: Talk to Us Anytime!',
+      titleTe: 'అధ్యాయం 7: ఎప్పుడైనా మాతో మాట్లాడండి!',
+      titleHi: 'अध्याय 7: कभी भी हमसे बात करें!',
       messageEn:
           'Have any question about yellow leaves, buffalo feed, weather, or subsidies? Tap the golden Voice Microphone button or "Ask" tab and speak in Telugu, Hindi, or English!',
       messageTe:
@@ -466,6 +488,39 @@ class StoryGuideCatalog {
       tipEn: 'Mark each vaccination "Done" after the vet visits to auto-schedule the next booster.',
       tipTe: 'టీకా వేయించిన తర్వాత "పూర్తయింది" నొక్కితే తదుపరి తేదీ స్వయంగా సెట్ అవుతుంది.',
       tipHi: 'टीका लगवाने के बाद "पूर्ण" दबाएँ ताकि अगली तारीख अपने आप तय हो जाए।',
+    ),
+  ];
+
+  static const List<StoryStep> _myEducationSteps = [
+    StoryStep(
+      speaker: StorySpeaker.lakshmi,
+      titleEn: 'Match Rural Scholarships Instantly',
+      titleTe: 'మీకు సరిపడే స్కాలర్‌షిప్‌లు వెంటనే చూడండి',
+      titleHi: 'अपनी पात्र छात्रवृत्ति तुरंत जानें',
+      messageEn:
+          'Set your class (10th, Inter, Diploma, or Degree) at top! I automatically check ePASS, NSP, PM-YASASVI, NMMS, and AICTE Pragati (₹50,000/yr for girls) and alert you before closing dates.',
+      messageTe:
+          'పైన మీ తరగతి (10వ, ఇంటర్, డిప్లొమా లేదా డిగ్రీ) ఎంచుకోండి! ePASS, NSP, PM-YASASVI, బాలికల ప్రగతి స్కాలర్‌షిప్ అర్హతను నేనే సరిచూసి గడువుకు ముందే గుర్తుచేస్తాను.',
+      messageHi:
+          'ऊपर अपनी कक्षा चुनें! मैं ePASS, NSP, PM-YASASVI और बालिका प्रगति छात्रवृत्ति की पात्रता जाँचकर समय पर याद दिलाती हूँ।',
+      tipEn: 'Tap "Voice Alert" on any scholarship to add a Telugu/Hindi voice reminder to your bell inbox!',
+      tipTe: 'ఏ స్కాలర్‌షిప్‌పైనైనా "వాయిస్ అలర్ట్" నొక్కి మీ గంట ఇన్‌బాక్స్‌లో రిమైండర్ సేవ్ చేయండి!',
+      tipHi: 'किसी भी छात्रवृत्ति पर "वॉइस अलर्ट" दबाकर रिमाइंडर सेव करें!',
+    ),
+    StoryStep(
+      speaker: StorySpeaker.raju,
+      titleEn: 'Practice Quiz & Agri-Career Tracks',
+      titleTe: 'రోజువారీ క్విజ్ & వ్యవసాయ ఉపాధి కోర్సులు',
+      titleHi: 'दैनिक क्विज़ और ग्रामीण करियर ट्रैक',
+      messageEn:
+          'Spend 3 minutes on our bilingual Daily Practice Quiz to grow your study streak, and explore 40% Farmer Quota seats in PJTSAU Agri-Polytechnic and free PMKVY Agri-Drone Pilot training!',
+      messageTe:
+          'రోజూ 3 నిమిషాలు ద్విభాషా క్విజ్ ఆడి మీ స్ట్రీక్ పెంచుకోండి — PJTSAU వ్యవసాయ పాలిటెక్నిక్ 40% రైతు కోటా మరియు ఉచిత అగ్రి-డ్రోన్ శిక్షణ వివరాలు చూడండి!',
+      messageHi:
+          'रोज़ 3 मिनट का द्विभाषी क्विज़ खेलकर स्ट्रीक बढ़ाएँ और एग्री-पॉलिटेक्निक व मुफ़्त एग्री-ड्रोन ट्रेनिंग ट्रैक देखें!',
+      tipEn: 'Tick your Study Milestones below to earn XP and keep your Aadhaar/MeeSeva docs exam-ready.',
+      tipTe: 'కింద ఉన్న స్టడీ మైలురాళ్లను టిక్ చేసి XP పొందండి మరియు మీసేవ పత్రాలు సిద్ధం చేసుకోండి.',
+      tipHi: 'नीचे दिए स्टडी माइलस्टोन टिक करें और XP जीतें।',
     ),
   ];
 
@@ -675,6 +730,32 @@ class StoryGuideCatalog {
         actionLabelEn: 'Open My Village',
         actionLabelTe: 'నా గ్రామం తెరవండి',
         actionLabelHi: 'मेरा गाँव खोलें',
+      ),
+    ),
+    QuickStoryTopic(
+      id: 'education',
+      speaker: StorySpeaker.lakshmi,
+      chipEn: 'Scholarships & Jobs',
+      chipTe: 'స్కాలర్‌షిప్ & ఉద్యోగం',
+      chipHi: 'छात्रवृत्ति व करियर',
+      step: StoryStep(
+        speaker: StorySpeaker.lakshmi,
+        titleEn: 'Scholarships & Rural Youth Careers',
+        titleTe: 'స్కాలర్‌షిప్‌లు & యువత ఉపాధి మార్గాలు',
+        titleHi: 'छात्रवृत्ति और ग्रामीण युवा करियर',
+        messageEn:
+            'Open "My Space" → tap the "🎓 Learn" tab! Update your class or toggle Girl Student to unlock AICTE Pragati (₹50k/yr), ePASS, NSP, daily bilingual quiz, and free Agri-Drone / Polytechnic courses.',
+        messageTe:
+            '"నా స్థలం" → "🎓 విద్య" ట్యాబ్ తెరవండి! ePASS, NSP, బాలికల ప్రగతి (₹50,000), రోజువారీ క్విజ్ మరియు ఉచిత అగ్రి-డ్రోన్/పాలిటెక్నిక్ కోర్సులు ఇక్కడే ఉన్నాయి.',
+        messageHi:
+            '"मेरा स्थान" → "🎓 शिक्षा" टैब खोलें! ePASS, NSP, बालिका प्रगति छात्रवृत्ति, दैनिक क्विज़ और मुफ़्त एग्री-ड्रोन कोर्स यहीं हैं।',
+        tipEn: 'Always complete NSP One-Time Registration (OTR) with an Aadhaar-linked bank passbook.',
+        tipTe: 'ఆధార్ లింక్ ఉన్న బ్యాంక్ పాస్‌బుక్‌తో NSP OTR ముందుగానే పూర్తి చేయండి.',
+        tipHi: 'आधार लिंक बैंक पासबुक के साथ NSP OTR समय से पहले पूरा करें।',
+        actionKey: 'myEducation',
+        actionLabelEn: 'Open Learn & Scholarships',
+        actionLabelTe: 'విద్య & స్కాలర్‌షిప్ తెరవండి',
+        actionLabelHi: 'शिक्षा व छात्रवृत्ति खोलें',
       ),
     ),
   ];

@@ -17,6 +17,7 @@ from app.schemas.scheme import ResidentEligibilityInput
 from app.services.schemes import get_recommended_schemes
 from app.services.reminders import scheme_tracking_service
 from app.services.livestock import livestock_service
+from app.services.education import education_service
 
 router = APIRouter(prefix="/home", tags=["Home Dashboard"])
 
@@ -147,6 +148,9 @@ async def get_home_dashboard(
     livestock_cnt, today_milk_liters, due_vac_cnt = livestock_service.get_home_counts(
         user_id=str(current_user.user_id)
     )
+    scholarship_cnt, study_streak, edu_done, edu_total = education_service.get_home_counts(
+        user_id=str(current_user.user_id)
+    )
 
     payload = HomeDashboardPayload(
         greeting=f"Good morning, {name} 👋",
@@ -163,6 +167,10 @@ async def get_home_dashboard(
         livestock_count=livestock_cnt,
         today_milk_liters=today_milk_liters,
         due_vaccinations_count=due_vac_cnt,
+        scholarship_matches_count=scholarship_cnt,
+        study_streak_days=study_streak,
+        completed_study_milestones=edu_done,
+        total_study_milestones=edu_total,
     )
 
     return APIResponse(data=payload)

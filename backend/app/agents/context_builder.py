@@ -35,8 +35,10 @@ async def build_resident_context(resident_id: str, db: Optional[AsyncSession] = 
 
     ai_ledger = golden_path_service.get_ai_context_summary(resident_id, crop_name=demo_crop)
     from app.services.livestock import livestock_service
+    from app.services.education import education_service
 
     livestock_summary = livestock_service.get_ai_herd_summary(resident_id)
+    education_summary = education_service.get_ai_education_summary(resident_id)
 
     default_context = {
         "resident_name": demo_name,
@@ -56,6 +58,7 @@ async def build_resident_context(resident_id: str, db: Optional[AsyncSession] = 
             "farming_goal": f"Maximize {demo_crop} grain yield with timely pest prevention",
         },
         "livestock": livestock_summary,
+        "education": education_summary,
         "weather_advisory": "14mm rainfall forecast at 6:00 PM today",
         "task_progress": ai_ledger,
         "recent_activities": ai_ledger["recent_activities"],
@@ -165,6 +168,7 @@ async def build_resident_context(resident_id: str, db: Optional[AsyncSession] = 
             "farm": farm_info or default_context["farm"],
             "crop": crop_info or default_context["crop"],
             "livestock": livestock_summary,
+            "education": education_summary,
             "weather_advisory": "14mm rainfall forecast at 6:00 PM today",
             "task_progress": db_progress,
             "recent_activities": db_progress["recent_activities"],

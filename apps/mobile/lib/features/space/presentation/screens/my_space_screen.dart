@@ -5,8 +5,10 @@ import 'package:villagenova/widgets/stitch_card.dart';
 import 'package:villagenova/widgets/stitch_button.dart';
 import 'package:villagenova/providers/farm_provider.dart';
 import 'package:villagenova/providers/livestock_provider.dart';
+import 'package:villagenova/providers/education_provider.dart';
 import 'package:villagenova/models/farm_model.dart';
 import 'package:villagenova/features/space/presentation/screens/my_livestock_view.dart';
+import 'package:villagenova/features/space/presentation/screens/my_education_view.dart';
 import 'package:villagenova/features/story_guide/raju_lakshmi_widgets.dart';
 import 'package:villagenova/features/story_guide/story_guide_data.dart';
 import 'package:villagenova/widgets/depth_3d_widgets.dart';
@@ -27,6 +29,7 @@ class _MySpaceScreenState extends ConsumerState<MySpaceScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(farmProvider.notifier).fetchMyFarm();
       ref.read(livestockProvider.notifier).fetchLivestockDashboard();
+      ref.read(educationProvider.notifier).fetchEducationDashboard();
     });
   }
 
@@ -36,8 +39,8 @@ class _MySpaceScreenState extends ConsumerState<MySpaceScreen> {
     final farm = farmState.farm;
 
     return DefaultTabController(
-      length: 2,
-      initialIndex: widget.initialTab.clamp(0, 1),
+      length: 3,
+      initialIndex: widget.initialTab.clamp(0, 2),
       child: Scaffold(
         backgroundColor: AppColors.backgroundLight,
         appBar: AppBar(
@@ -64,6 +67,7 @@ class _MySpaceScreenState extends ConsumerState<MySpaceScreen> {
               onPressed: () {
                 ref.read(farmProvider.notifier).fetchMyFarm();
                 ref.read(livestockProvider.notifier).fetchLivestockDashboard();
+                ref.read(educationProvider.notifier).fetchEducationDashboard();
               },
             ),
           ],
@@ -72,10 +76,11 @@ class _MySpaceScreenState extends ConsumerState<MySpaceScreen> {
             unselectedLabelColor: AppColors.textSecondary,
             indicatorColor: AppColors.primaryGreen,
             indicatorWeight: 3,
-            labelStyle: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+            labelStyle: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
             tabs: [
-              Tab(text: '🌾 My Farm'),
-              Tab(text: '🐃 My Livestock'),
+              Tab(text: '🌾 Farm'),
+              Tab(text: '🐃 Livestock'),
+              Tab(text: '🎓 Learn'),
             ],
           ),
         ),
@@ -151,6 +156,7 @@ class _MySpaceScreenState extends ConsumerState<MySpaceScreen> {
                     ),
                   ),
             const MyLivestockView(),
+            const MyEducationView(),
             ],
           ),
         ),

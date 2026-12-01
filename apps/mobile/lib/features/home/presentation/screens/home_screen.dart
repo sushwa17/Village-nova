@@ -15,6 +15,7 @@ class HomeScreen extends ConsumerStatefulWidget {
   final Future<void> Function() onOpenAskAI;
   final Future<void> Function() onOpenMySpace;
   final Future<void> Function()? onOpenLivestock;
+  final Future<void> Function()? onOpenEducation;
   final Future<void> Function() onOpenVillage;
   final Future<void> Function() onOpenSchemes;
   final Future<void> Function() onOpenNotifications;
@@ -24,6 +25,7 @@ class HomeScreen extends ConsumerStatefulWidget {
     required this.onOpenAskAI,
     required this.onOpenMySpace,
     this.onOpenLivestock,
+    this.onOpenEducation,
     required this.onOpenVillage,
     required this.onOpenSchemes,
     required this.onOpenNotifications,
@@ -53,6 +55,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       },
       'myLivestock': () {
         final fn = widget.onOpenLivestock ?? widget.onOpenMySpace;
+        fn();
+      },
+      'myEducation': () {
+        final fn = widget.onOpenEducation ?? widget.onOpenMySpace;
         fn();
       },
       'myVillage': () {
@@ -112,6 +118,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
                 // 8. My Livestock & Dairy Summary Card
                 _buildLivestockSummaryCard(dashboard),
+                const SizedBox(height: 16),
+
+                // 8b. Week 19: Education, Scholarships & Rural Youth Careers Card
+                _buildEducationSummaryCard(dashboard),
                 const SizedBox(height: 16),
 
                 // 9. Community & Schemes Duo 3D Cards
@@ -1104,6 +1114,92 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           const Icon(
             Icons.chevron_right_rounded,
             color: Color(0xFF8F4E12),
+            size: 22,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEducationSummaryCard(HomeDashboardModel? dashboard) {
+    final schCount = dashboard?.scholarshipMatchesCount ?? 6;
+    final streak = dashboard?.studyStreakDays ?? 3;
+    final doneMs = dashboard?.completedStudyMilestones ?? 1;
+    final totalMs = dashboard?.totalStudyMilestones ?? 4;
+
+    return Depth3DCard(
+      gradient: const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFFEEF7F2), Color(0xFFDCEEE4)],
+      ),
+      borderColor: const Color(0xFFA2D2B6),
+      lipColor: const Color(0xFF79B492),
+      lipDepth: 4.5,
+      padding: const EdgeInsets.all(14),
+      onTap: () async {
+        final openFn = widget.onOpenEducation ?? widget.onOpenMySpace;
+        await openFn();
+        if (mounted) {
+          ref.read(homeProvider.notifier).fetchHomeDashboard();
+        }
+      },
+      child: Row(
+        children: [
+          const Tactile3DIconTile(
+            icon: Icons.school_rounded,
+            size: 48,
+            iconSize: 25,
+            gradientColors: [Color(0xFF288250), Color(0xFF155331)],
+            lipColor: Color(0xFF0D3820),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Education & Scholarships',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.primaryGreenDark,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$schCount matched • $doneMs/$totalMs milestones • Daily Quiz',
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFF4E5),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFE7B69B)),
+            ),
+            child: Text(
+              '🔥 ${streak}d',
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                color: AppColors.terracottaDark,
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          const Icon(
+            Icons.chevron_right_rounded,
+            color: AppColors.primaryGreenDark,
             size: 22,
           ),
         ],
