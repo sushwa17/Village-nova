@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:villagenova/core/theme/app_colors.dart';
+import 'package:villagenova/features/story_guide/raju_lakshmi_widgets.dart';
+import 'package:villagenova/features/story_guide/story_guide_data.dart';
 import 'package:villagenova/models/scheme_model.dart';
 import 'package:villagenova/providers/scheme_provider.dart';
 import 'package:villagenova/widgets/stitch_button.dart';
@@ -39,12 +41,21 @@ class _SchemeTrackerScreenState extends ConsumerState<SchemeTrackerScreen> {
         appBar: AppBar(
           title: const Text(
             'Application Tracker • దరఖాస్తులు',
-            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16.5),
           ),
-          backgroundColor: Colors.white,
+          backgroundColor: AppColors.backgroundLight,
           foregroundColor: AppColors.textPrimary,
           elevation: 0,
           actions: [
+            const Padding(
+              padding: EdgeInsets.only(right: 2),
+              child: Center(
+                child: StoryGuideAppBarButton(
+                  screenId: StoryGuideScreenId.schemeTracker,
+                  compact: true,
+                ),
+              ),
+            ),
             IconButton(
               icon: const Icon(Icons.refresh),
               tooltip: 'Refresh Tracker & Alerts',
@@ -81,6 +92,10 @@ class _SchemeTrackerScreenState extends ConsumerState<SchemeTrackerScreen> {
     return ListView(
       padding: const EdgeInsets.all(18.0),
       children: [
+        const StoryCompanionBanner(
+          screenId: StoryGuideScreenId.schemeTracker,
+        ),
+        const SizedBox(height: 14),
         _buildTrackerOverviewBanner(schemeState),
         const SizedBox(height: 14),
         if (schemeState.trackedApplications.isEmpty)

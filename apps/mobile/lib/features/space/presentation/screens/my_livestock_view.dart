@@ -4,6 +4,8 @@ import 'package:villagenova/core/theme/app_colors.dart';
 import 'package:villagenova/models/livestock_model.dart';
 import 'package:villagenova/providers/livestock_provider.dart';
 import 'package:villagenova/providers/scheme_provider.dart';
+import 'package:villagenova/features/story_guide/raju_lakshmi_widgets.dart';
+import 'package:villagenova/features/story_guide/story_guide_data.dart';
 import 'package:villagenova/widgets/stitch_button.dart';
 import 'package:villagenova/widgets/stitch_card.dart';
 
@@ -53,6 +55,10 @@ class _MyLivestockViewState extends ConsumerState<MyLivestockView> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 16.0),
         children: [
+          const StoryCompanionBanner(
+            screenId: StoryGuideScreenId.myLivestock,
+          ),
+          const SizedBox(height: 14),
           _buildHerdSummaryCard(dash),
           const SizedBox(height: 14),
           _buildQuickActionRow(dash),

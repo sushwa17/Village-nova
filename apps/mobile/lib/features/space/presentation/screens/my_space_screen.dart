@@ -7,6 +7,9 @@ import 'package:villagenova/providers/farm_provider.dart';
 import 'package:villagenova/providers/livestock_provider.dart';
 import 'package:villagenova/models/farm_model.dart';
 import 'package:villagenova/features/space/presentation/screens/my_livestock_view.dart';
+import 'package:villagenova/features/story_guide/raju_lakshmi_widgets.dart';
+import 'package:villagenova/features/story_guide/story_guide_data.dart';
+import 'package:villagenova/widgets/depth_3d_widgets.dart';
 
 class MySpaceScreen extends ConsumerStatefulWidget {
   final int initialTab;
@@ -40,12 +43,21 @@ class _MySpaceScreenState extends ConsumerState<MySpaceScreen> {
         appBar: AppBar(
           title: const Text(
             'My Space',
-            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
           ),
-          backgroundColor: Colors.white,
+          backgroundColor: AppColors.backgroundLight,
           foregroundColor: AppColors.textPrimary,
           elevation: 0,
           actions: [
+            const Padding(
+              padding: EdgeInsets.only(right: 4),
+              child: Center(
+                child: StoryGuideAppBarButton(
+                  screenId: StoryGuideScreenId.myFarm,
+                  compact: true,
+                ),
+              ),
+            ),
             IconButton(
               icon: const Icon(Icons.refresh),
               tooltip: 'Refresh My Space',
@@ -67,20 +79,26 @@ class _MySpaceScreenState extends ConsumerState<MySpaceScreen> {
             ],
           ),
         ),
-        body: TabBarView(
-          children: [
-            farmState.status == FarmStatus.loading && farm == null
-                ? const Center(child: CircularProgressIndicator(color: AppColors.primaryGreen))
-                : RefreshIndicator(
-                    color: AppColors.primaryGreen,
-                    onRefresh: () => ref.read(farmProvider.notifier).fetchMyFarm(),
-                    child: SingleChildScrollView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 16.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (farm != null) ...[
+        body: SunlitPaperBackdrop(
+          child: TabBarView(
+            children: [
+              farmState.status == FarmStatus.loading && farm == null
+                  ? const Center(child: CircularProgressIndicator(color: AppColors.primaryGreen))
+                  : RefreshIndicator(
+                      color: AppColors.primaryGreen,
+                      onRefresh: () => ref.read(farmProvider.notifier).fetchMyFarm(),
+                      child: SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 16.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Animated Raju Farm Companion Guide
+                            const StoryCompanionBanner(
+                              screenId: StoryGuideScreenId.myFarm,
+                            ),
+                            const SizedBox(height: 16),
+                            if (farm != null) ...[
                             // 1. Farm Profile Header Card
                             _buildFarmHeaderCard(farm),
                             const SizedBox(height: 16),
@@ -133,7 +151,8 @@ class _MySpaceScreenState extends ConsumerState<MySpaceScreen> {
                     ),
                   ),
             const MyLivestockView(),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -292,36 +311,43 @@ class _MySpaceScreenState extends ConsumerState<MySpaceScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFEF3C7),
-                      borderRadius: BorderRadius.circular(10),
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF3C7),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.eco, color: Color(0xFFD97706), size: 20),
                     ),
-                    child: const Icon(Icons.eco, color: Color(0xFFD97706), size: 20),
-                  ),
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${crop.cropName}${crop.variety != null ? ' (${crop.variety})' : ''}',
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.textPrimary,
-                        ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${crop.cropName}${crop.variety != null ? ' (${crop.variety})' : ''}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            'Sown on ${crop.sowingDate}',
+                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                          ),
+                        ],
                       ),
-                      Text(
-                        'Sown on ${crop.sowingDate}',
-                        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(

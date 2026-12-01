@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:villagenova/core/theme/app_colors.dart';
 import 'package:villagenova/features/schemes/presentation/screens/scheme_tracker_screen.dart';
+import 'package:villagenova/features/story_guide/raju_lakshmi_widgets.dart';
+import 'package:villagenova/features/story_guide/story_guide_data.dart';
 import 'package:villagenova/models/scheme_model.dart';
 import 'package:villagenova/providers/scheme_provider.dart';
 import 'package:villagenova/widgets/stitch_button.dart';
@@ -43,12 +45,21 @@ class _SchemesScreenState extends ConsumerState<SchemesScreen> {
         appBar: AppBar(
           title: const Text(
             'Schemes • ప్రభుత్వ పథకాలు',
-            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
           ),
-          backgroundColor: Colors.white,
+          backgroundColor: AppColors.backgroundLight,
           foregroundColor: AppColors.textPrimary,
           elevation: 0,
           actions: [
+            const Padding(
+              padding: EdgeInsets.only(right: 2),
+              child: Center(
+                child: StoryGuideAppBarButton(
+                  screenId: StoryGuideScreenId.schemes,
+                  compact: true,
+                ),
+              ),
+            ),
             TextButton.icon(
               onPressed: () {
                 Navigator.of(context).push(
@@ -57,11 +68,11 @@ class _SchemesScreenState extends ConsumerState<SchemesScreen> {
                   ),
                 );
               },
-              icon: const Icon(Icons.track_changes, size: 18, color: AppColors.primaryGreenDark),
+              icon: const Icon(Icons.track_changes, size: 17, color: AppColors.primaryGreenDark),
               label: Text(
                 'Tracker (${schemeState.trackedApplications.length})',
                 style: const TextStyle(
-                  fontSize: 12,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.w800,
                   color: AppColors.primaryGreenDark,
                 ),
@@ -103,6 +114,10 @@ class _SchemesScreenState extends ConsumerState<SchemesScreen> {
     return ListView(
       padding: const EdgeInsets.all(18.0),
       children: [
+        const StoryCompanionBanner(
+          screenId: StoryGuideScreenId.schemes,
+        ),
+        const SizedBox(height: 14),
         _buildEligibilitySummaryBanner(schemeState),
         const SizedBox(height: 12),
         _buildTrackerShortcutCard(schemeState),

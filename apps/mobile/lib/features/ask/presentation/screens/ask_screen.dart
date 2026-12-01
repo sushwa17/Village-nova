@@ -6,6 +6,9 @@ import 'package:villagenova/widgets/stitch_card.dart';
 import 'package:villagenova/widgets/stitch_action_card.dart';
 import 'package:villagenova/widgets/stitch_citation_card.dart';
 import 'package:villagenova/widgets/stitch_badge.dart';
+import 'package:villagenova/widgets/depth_3d_widgets.dart';
+import 'package:villagenova/features/story_guide/raju_lakshmi_widgets.dart';
+import 'package:villagenova/features/story_guide/story_guide_data.dart';
 import 'package:villagenova/providers/ask_provider.dart';
 
 class AskVillageNovaScreen extends ConsumerStatefulWidget {
@@ -126,17 +129,77 @@ class _AskVillageNovaScreenState extends ConsumerState<AskVillageNovaScreen> {
     return Scaffold(
       backgroundColor: AppColors.backgroundLight,
       appBar: AppBar(
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.auto_awesome, color: AppColors.secondaryGold, size: 22),
-            SizedBox(width: 8),
-            Text(
-              'Ask VillageNova',
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+            SizedBox(
+              width: 44,
+              height: 28,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned(
+                    left: 0,
+                    child: Container(
+                      width: 26,
+                      height: 26,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppColors.secondaryAmber,
+                          width: 1.6,
+                        ),
+                      ),
+                      child: const ClipOval(
+                        child: Image(
+                          image: AssetImage('assets/images/raju_portrait.png'),
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 16,
+                    child: Container(
+                      width: 26,
+                      height: 26,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppColors.secondaryAmber,
+                          width: 1.6,
+                        ),
+                      ),
+                      child: const ClipOval(
+                        child: Image(
+                          image: AssetImage('assets/images/lakshmi_portrait.png'),
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            const Flexible(
+              child: Text(
+                'Raju & Lakshmi',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16.5),
+              ),
             ),
           ],
         ),
         actions: [
+          const Padding(
+            padding: EdgeInsets.only(right: 4),
+            child: Center(
+              child: StoryGuideAppBarButton(
+                screenId: StoryGuideScreenId.ask,
+                compact: true,
+              ),
+            ),
+          ),
           // Network Offline Toggle
           IconButton(
             tooltip: isOffline ? 'Switch to Online' : 'Simulate Offline',
@@ -158,11 +221,12 @@ class _AskVillageNovaScreenState extends ConsumerState<AskVillageNovaScreen> {
             },
           ),
         ],
-        backgroundColor: AppColors.primaryGreen,
+        backgroundColor: AppColors.primaryGreenDark,
         foregroundColor: Colors.white,
       ),
-      body: Column(
-        children: [
+      body: SunlitPaperBackdrop(
+        child: Column(
+          children: [
           // Offline Banner Indicator
           if (isOffline)
             Container(
@@ -186,22 +250,31 @@ class _AskVillageNovaScreenState extends ConsumerState<AskVillageNovaScreen> {
           // Quick Prompts Bar
           _buildQuickPromptsBar(),
 
-          // Chat Messages List
+          // Chat Messages List (with Animated Raju & Lakshmi Welcome Card at top)
           Expanded(
             child: ListView.builder(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              itemCount: messages.length + (isLoading ? 1 : 0),
+              itemCount: messages.length + 1 + (isLoading ? 1 : 0),
               itemBuilder: (context, index) {
-                if (index == messages.length) {
+                if (index == 0) {
+                  return const Padding(
+                    padding: EdgeInsets.only(bottom: 14),
+                    child: StoryCompanionBanner(
+                      screenId: StoryGuideScreenId.ask,
+                    ),
+                  );
+                }
+                final msgIdx = index - 1;
+                if (msgIdx == messages.length) {
                   return Align(
                     alignment: Alignment.centerLeft,
                     child: Container(
                       margin: const EdgeInsets.only(bottom: 16, right: 48),
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: AppColors.cardSurface,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFE5E7EB)),
+                        border: Border.all(color: AppColors.warmBorder),
                       ),
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
@@ -213,7 +286,7 @@ class _AskVillageNovaScreenState extends ConsumerState<AskVillageNovaScreen> {
                           ),
                           SizedBox(width: 8),
                           Text(
-                            'VillageNova is thinking...',
+                            'Raju & Lakshmi are checking...',
                             style: TextStyle(fontSize: 13, color: AppColors.textSecondary, fontStyle: FontStyle.italic),
                           ),
                         ],
@@ -221,7 +294,7 @@ class _AskVillageNovaScreenState extends ConsumerState<AskVillageNovaScreen> {
                     ),
                   );
                 }
-                final msg = messages[index];
+                final msg = messages[msgIdx];
                 if (msg.isUser) {
                   return _buildUserBubble(msg);
                 } else {
@@ -234,6 +307,7 @@ class _AskVillageNovaScreenState extends ConsumerState<AskVillageNovaScreen> {
           // Bottom Input Bar
           _buildInputBar(),
         ],
+      ),
       ),
     );
   }
@@ -336,15 +410,38 @@ class _AskVillageNovaScreenState extends ConsumerState<AskVillageNovaScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // AI Header & Performance Telemetry
+            // Companion Guidance Header & Performance Telemetry
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Row(
+                Row(
                   children: [
-                    Icon(Icons.auto_awesome, color: AppColors.primaryGreen, size: 18),
-                    SizedBox(width: 6),
-                    Text('VillageNova Guidance', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.primaryGreen)),
+                    Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppColors.primaryGreen,
+                          width: 1.5,
+                        ),
+                      ),
+                      child: const ClipOval(
+                        child: Image(
+                          image: AssetImage('assets/images/raju_portrait.png'),
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    const Text(
+                      'Raju & Lakshmi Advice',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.primaryGreenDark,
+                      ),
+                    ),
                   ],
                 ),
                 if (isCached)
@@ -471,7 +568,7 @@ class _AskVillageNovaScreenState extends ConsumerState<AskVillageNovaScreen> {
               child: TextField(
                 controller: inputController,
                 decoration: const InputDecoration(
-                  hintText: 'Ask VillageNova...',
+                  hintText: 'Ask Raju & Lakshmi...',
                   contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 ),
                 onSubmitted: handleSend,

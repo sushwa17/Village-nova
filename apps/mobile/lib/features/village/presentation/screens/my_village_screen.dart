@@ -5,6 +5,9 @@ import 'package:villagenova/widgets/stitch_card.dart';
 import 'package:villagenova/widgets/stitch_button.dart';
 import 'package:villagenova/providers/village_provider.dart';
 import 'package:villagenova/models/village_feed_model.dart';
+import 'package:villagenova/features/story_guide/raju_lakshmi_widgets.dart';
+import 'package:villagenova/features/story_guide/story_guide_data.dart';
+import 'package:villagenova/widgets/depth_3d_widgets.dart';
 
 class MyVillageScreen extends ConsumerStatefulWidget {
   const MyVillageScreen({super.key});
@@ -32,12 +35,21 @@ class _MyVillageScreenState extends ConsumerState<MyVillageScreen> {
       appBar: AppBar(
         title: const Text(
           'My Village • గ్రామ వేదిక',
-          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17.5),
         ),
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.backgroundLight,
         foregroundColor: AppColors.textPrimary,
         elevation: 0,
         actions: [
+          const Padding(
+            padding: EdgeInsets.only(right: 4),
+            child: Center(
+              child: StoryGuideAppBarButton(
+                screenId: StoryGuideScreenId.myVillage,
+                compact: true,
+              ),
+            ),
+          ),
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'Sync Village Feed',
@@ -45,18 +57,24 @@ class _MyVillageScreenState extends ConsumerState<MyVillageScreen> {
           ),
         ],
       ),
-      body: villageState.status == VillageStatus.loading && feed == null
-          ? const Center(child: CircularProgressIndicator(color: AppColors.primaryGreen))
-          : RefreshIndicator(
-              color: AppColors.primaryGreen,
-              onRefresh: () => ref.read(villageProvider.notifier).fetchVillageFeed(),
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (feed != null) ...[
+      body: SunlitPaperBackdrop(
+        child: villageState.status == VillageStatus.loading && feed == null
+            ? const Center(child: CircularProgressIndicator(color: AppColors.primaryGreen))
+            : RefreshIndicator(
+                color: AppColors.primaryGreen,
+                onRefresh: () => ref.read(villageProvider.notifier).fetchVillageFeed(),
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 16.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Animated Lakshmi Village Notices & Mandi Guide
+                      const StoryCompanionBanner(
+                        screenId: StoryGuideScreenId.myVillage,
+                      ),
+                      const SizedBox(height: 14),
+                      if (feed != null) ...[
                       // 1. Village Header
                       _buildVillageHeader(feed),
                       const SizedBox(height: 14),
@@ -93,10 +111,11 @@ class _MyVillageScreenState extends ConsumerState<MyVillageScreen> {
                         ),
                       ),
                     ],
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
+      ),
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: AppColors.primaryGreen,
         foregroundColor: Colors.white,
@@ -234,10 +253,10 @@ class _MyVillageScreenState extends ConsumerState<MyVillageScreen> {
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.auto_awesome, size: 13, color: Color(0xFF991B1B)),
+                          Icon(Icons.menu_book_rounded, size: 13, color: Color(0xFF991B1B)),
                           SizedBox(width: 4),
                           Text(
-                            'Read AI Summary (EN / తెలుగు)',
+                            "Lakshmi's Summary (EN / తెలుగు)",
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
@@ -848,8 +867,8 @@ class _MyVillageScreenState extends ConsumerState<MyVillageScreen> {
                           side: const BorderSide(color: Color(0xFFBBF7D0)),
                         ),
                       ),
-                      icon: const Icon(Icons.auto_awesome, size: 13),
-                      label: const Text('AI Summary', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                      icon: const Icon(Icons.menu_book_rounded, size: 13),
+                      label: const Text("Lakshmi's Digest", style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
                     ),
                   ],
                 ),
@@ -928,11 +947,14 @@ class _MyVillageScreenState extends ConsumerState<MyVillageScreen> {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.auto_awesome, color: AppColors.primaryGreen, size: 22),
+                    const CircleAvatar(
+                      radius: 13,
+                      backgroundImage: AssetImage('assets/images/lakshmi_portrait.png'),
+                    ),
                     const SizedBox(width: 8),
                     const Expanded(
                       child: Text(
-                        'AI Panchayat Order Digest',
+                        "Lakshmi's Panchayat Digest",
                         style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
                       ),
                     ),
