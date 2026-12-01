@@ -10,7 +10,7 @@ from httpx import AsyncClient, ASGITransport
 
 from app.main import app
 from app.agents.dispatcher import dispatcher
-from app.services.education import education_service, evaluate_scholarship_match, SCHOLARSHIP_CATALOG
+from app.services.education import evaluate_scholarship_match, SCHOLARSHIP_CATALOG
 
 
 HEADERS = {"Authorization": "Bearer demo-token-week19-edu"}
