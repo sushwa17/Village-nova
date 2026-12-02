@@ -485,6 +485,25 @@ async def execute_action_card(
             )
         )
 
+    elif action_type == "play_voice_response":
+        res = await dispatcher.execute_tool(
+            "synthesize_voice_advisory",
+            {
+                "text": str(payload.get("text") or "Namaskaram! Your VillageNova update is ready."),
+                "language": str(payload.get("language", "te")),
+                "speaker": str(payload.get("speaker", "auto")),
+            },
+        )
+        return APIResponse(
+            data=ActionExecutionResponse(
+                action_id=action_req.action_id,
+                action_type=action_type,
+                feedback_message="🔊 Synthesized localized voice response via Bhashini / WAV TTS.",
+                action_status="synthesized",
+                result_data=res.data or {},
+            )
+        )
+
     elif action_type == "view_bulletin":
         cat = payload.get("category")
         res = await dispatcher.execute_tool(

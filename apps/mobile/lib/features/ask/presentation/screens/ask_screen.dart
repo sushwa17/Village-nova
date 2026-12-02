@@ -9,7 +9,9 @@ import 'package:villagenova/widgets/stitch_badge.dart';
 import 'package:villagenova/widgets/depth_3d_widgets.dart';
 import 'package:villagenova/features/story_guide/raju_lakshmi_widgets.dart';
 import 'package:villagenova/features/story_guide/story_guide_data.dart';
+import 'package:villagenova/features/voice/presentation/widgets/voice_recorder_sheet.dart';
 import 'package:villagenova/providers/ask_provider.dart';
+import 'package:villagenova/providers/voice_provider.dart';
 
 class AskVillageNovaScreen extends ConsumerStatefulWidget {
   const AskVillageNovaScreen({super.key});
@@ -397,6 +399,9 @@ class _AskVillageNovaScreenState extends ConsumerState<AskVillageNovaScreen> {
   }
 
   Widget _buildAIStructuredCard(ChatMessageItem msg) {
+    final voiceState = ref.watch(voiceProvider);
+    final isSpeakingThis =
+        voiceState.isPlayingAudio && voiceState.playingMessageId == msg.id;
     final actions = msg.actions;
     final why = msg.whyAdvisory;
     final sources = msg.sources;
@@ -411,52 +416,109 @@ class _AskVillageNovaScreenState extends ConsumerState<AskVillageNovaScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Companion Guidance Header & Performance Telemetry
+            // Companion Guidance Header, Listen Audio Button & Performance Telemetry
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
+                Expanded(
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AppColors.primaryGreen,
+                            width: 1.5,
+                          ),
+                        ),
+                        child: const ClipOval(
+                          child: Image(
+                            image: AssetImage('assets/images/raju_portrait.png'),
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      const Flexible(
+                        child: Text(
+                          'Raju & Lakshmi Advice',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.primaryGreenDark,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
                 Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      width: 24,
-                      height: 24,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: AppColors.primaryGreen,
-                          width: 1.5,
+                    GestureDetector(
+                      onTap: () => ref.read(voiceProvider.notifier).speakChatMessage(
+                            messageId: msg.id,
+                            text: msg.text,
+                          ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: isSpeakingThis
+                              ? AppColors.primaryGreen
+                              : const Color(0xFFFFF4E5),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isSpeakingThis
+                                ? AppColors.primaryGreen
+                                : const Color(0xFFE7B69B),
+                          ),
                         ),
-                      ),
-                      child: const ClipOval(
-                        child: Image(
-                          image: AssetImage('assets/images/raju_portrait.png'),
-                          fit: BoxFit.cover,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              isSpeakingThis
+                                  ? Icons.stop_rounded
+                                  : Icons.volume_up_rounded,
+                              size: 13,
+                              color: isSpeakingThis
+                                  ? Colors.white
+                                  : AppColors.terracottaDark,
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              isSpeakingThis ? 'Stop' : 'Listen',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                color: isSpeakingThis
+                                    ? Colors.white
+                                    : AppColors.terracottaDark,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                    const SizedBox(width: 7),
-                    const Text(
-                      'Raju & Lakshmi Advice',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.primaryGreenDark,
-                      ),
-                    ),
+                    const SizedBox(width: 6),
+                    if (isCached)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: StitchTokens.green50,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: StitchTokens.green200),
+                        ),
+                        child: Text('⚡ ${latency ?? 35}ms', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: StitchTokens.green800)),
+                      )
+                    else if (latency != null)
+                      Text('⏱️ ${latency}ms', style: const TextStyle(fontSize: 10, color: StitchTokens.slate400, fontWeight: FontWeight.w600)),
                   ],
                 ),
-                if (isCached)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: StitchTokens.green50,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: StitchTokens.green200),
-                    ),
-                    child: Text('⚡ ${latency ?? 35}ms (Cached)', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: StitchTokens.green800)),
-                  )
-                else if (latency != null)
-                  Text('⏱️ ${latency}ms', style: const TextStyle(fontSize: 10, color: StitchTokens.slate400, fontWeight: FontWeight.w600)),
               ],
             ),
             const SizedBox(height: 8),
@@ -559,11 +621,9 @@ class _AskVillageNovaScreenState extends ConsumerState<AskVillageNovaScreen> {
               },
             ),
             IconButton(
-              icon: const Icon(Icons.mic, color: AppColors.primaryGreen),
-              tooltip: 'Voice Input Query',
-              onPressed: () {
-                handleSend('What should I do on my soybean farm today?');
-              },
+              icon: const Icon(Icons.mic_rounded, color: AppColors.primaryGreen),
+              tooltip: 'Open Bhashini Voice Studio',
+              onPressed: () => showRajuLakshmiVoiceStudio(context),
             ),
             Expanded(
               child: TextField(

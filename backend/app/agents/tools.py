@@ -809,6 +809,36 @@ def get_exam_study_plan(
     }
 
 
+def get_bhashini_voice_capabilities() -> Dict[str, Any]:
+    """
+    Week 20 Voice Specialist Tool #1:
+    Returns supported Bhashini ULCA Indian languages and Raju/Lakshmi voice personas.
+    """
+    from app.services.bhashini_voice import bhashini_voice_service
+
+    return bhashini_voice_service.get_languages().model_dump(mode="json")
+
+
+async def synthesize_voice_advisory(
+    text: str,
+    language: str = "te",
+    speaker: str = "auto",
+) -> Dict[str, Any]:
+    """
+    Week 20 Voice Specialist Tool #2:
+    Synthesizes a concise, localized Telugu/Hindi/English spoken advisory for Raju or Lakshmi
+    with playable PCM WAV audio bytes.
+    """
+    from app.services.bhashini_voice import bhashini_voice_service
+
+    res = await bhashini_voice_service.synthesize(
+        text=text,
+        language=language,
+        speaker=speaker,
+    )
+    return res.model_dump(mode="json")
+
+
 # Tool Declarations Manifest for Gemini and Dispatcher
 TOOL_MANIFEST: List[Dict[str, Any]] = [
     {
@@ -1082,5 +1112,29 @@ TOOL_MANIFEST: List[Dict[str, Any]] = [
             "required": []
         },
         "callable": get_exam_study_plan
+    },
+    {
+        "name": "get_bhashini_voice_capabilities",
+        "description": "List supported Bhashini multilingual Indian speech languages (Telugu, Hindi, English, Kannada, Marathi, Tamil) and Raju/Lakshmi voice personas.",
+        "parameters": {
+            "type": "object",
+            "properties": {},
+            "required": []
+        },
+        "callable": get_bhashini_voice_capabilities
+    },
+    {
+        "name": "synthesize_voice_advisory",
+        "description": "Convert a rural advisory into a warm localized spoken script and playable WAV audio for Raju or Lakshmi.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "text": {"type": "string", "description": "Advisory text to speak aloud"},
+                "language": {"type": "string", "description": "Language code: te, hi, en, kn, mr, ta"},
+                "speaker": {"type": "string", "description": "Voice persona: auto, raju, or lakshmi"}
+            },
+            "required": ["text"]
+        },
+        "callable": synthesize_voice_advisory
     }
 ]

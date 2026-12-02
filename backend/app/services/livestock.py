@@ -379,7 +379,10 @@ class LivestockServiceStore:
         )
         self._schedules[user_id] = sched_lakshmi + sched_gauri
 
-        # Seed today's + yesterday's milk logs for Lakshmi so weekly & daily totals look authentic
+        # Seed today's + yesterday's milk logs for Lakshmi (clamped to today UTC so midnight never shifts dates)
+        today_floor = datetime(today.year, today.month, today.day, 0, 5, tzinfo=timezone.utc)
+        morning_ts = max(today_floor, now - timedelta(hours=3))
+        evening_ts = max(today_floor + timedelta(minutes=10), now - timedelta(hours=1))
         self._milk_logs[user_id] = [
             {
                 "id": str(uuid.uuid5(uuid.NAMESPACE_DNS, f"milk-{user_id}-1")),
@@ -390,7 +393,7 @@ class LivestockServiceStore:
                 "fat_percentage": 7.3,
                 "milking_session": "morning",
                 "estimated_payout_inr": estimate_dairy_payout_inr("buffalo", 4.5, 7.3),
-                "recorded_at": now - timedelta(hours=3),
+                "recorded_at": morning_ts,
                 "notes": "Vijaya Dairy village booth collection #14",
             },
             {
@@ -402,7 +405,7 @@ class LivestockServiceStore:
                 "fat_percentage": 7.1,
                 "milking_session": "evening",
                 "estimated_payout_inr": estimate_dairy_payout_inr("buffalo", 4.1, 7.1),
-                "recorded_at": now - timedelta(hours=1),
+                "recorded_at": evening_ts,
                 "notes": "Steady evening yield after mineral lick",
             },
             {

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:villagenova/core/theme/app_colors.dart';
 import 'package:villagenova/features/story_guide/raju_lakshmi_widgets.dart';
 import 'package:villagenova/features/story_guide/story_guide_data.dart';
+import 'package:villagenova/features/voice/presentation/widgets/voice_recorder_sheet.dart';
 import 'package:villagenova/models/resident_model.dart';
 import 'package:villagenova/providers/home_provider.dart';
 import 'package:villagenova/widgets/depth_3d_widgets.dart';
@@ -133,7 +134,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
       ),
       floatingActionButton: VoiceMicFAB(
-        onTap: widget.onOpenAskAI,
+        onTap: () => showRajuLakshmiVoiceStudio(
+          context,
+          onOpenFullChat: widget.onOpenAskAI,
+        ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _navIndex,

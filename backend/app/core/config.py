@@ -22,6 +22,11 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = "placeholder-gemini-key"
     GEMINI_MODEL: str = "gemini-2.0-flash"
 
+    # Bhashini National Language AI (ULCA ASR / TTS Pipeline — Week 20)
+    BHASHINI_API_KEY: str = ""
+    BHASHINI_USER_ID: str = ""
+    BHASHINI_INFERENCE_URL: str = "https://dhruva-api.bhashini.gov.in/services/inference/pipeline"
+
     # Redis Cache Configuration
     REDIS_URL: str = "redis://localhost:6379/0"
 
