@@ -14,6 +14,8 @@ from app.api.v1.notifications import router as notifications_router
 from app.api.v1.livestock import router as livestock_router
 from app.api.v1.education import router as education_router
 from app.api.v1.voice import router as voice_router
+from app.api.v1.sync import router as sync_router
+from app.api.v1.admin import router as admin_router
 from app.api.v1.village import village_alerts_router
 
 app = FastAPI(
@@ -49,6 +51,8 @@ app.include_router(notifications_router, prefix=settings.API_V1_PREFIX)
 app.include_router(livestock_router, prefix=settings.API_V1_PREFIX)
 app.include_router(education_router, prefix=settings.API_V1_PREFIX)
 app.include_router(voice_router, prefix=settings.API_V1_PREFIX)
+app.include_router(sync_router, prefix=settings.API_V1_PREFIX)
+app.include_router(admin_router, prefix=settings.API_V1_PREFIX)
 
 
 @app.get("/")

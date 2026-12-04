@@ -4,8 +4,10 @@ import 'package:villagenova/core/theme/app_colors.dart';
 import 'package:villagenova/features/story_guide/raju_lakshmi_widgets.dart';
 import 'package:villagenova/features/story_guide/story_guide_data.dart';
 import 'package:villagenova/features/voice/presentation/widgets/voice_recorder_sheet.dart';
+import 'package:villagenova/features/sync/presentation/widgets/offline_sync_sheet.dart';
 import 'package:villagenova/models/resident_model.dart';
 import 'package:villagenova/providers/home_provider.dart';
+import 'package:villagenova/providers/offline_sync_provider.dart';
 import 'package:villagenova/widgets/depth_3d_widgets.dart';
 import 'package:villagenova/widgets/stitch_button.dart';
 import 'package:villagenova/widgets/stitch_card.dart';
@@ -271,55 +273,109 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Widget _buildGreetingStrip(HomeDashboardModel? dashboard) {
-    return Row(
+    final syncState = ref.watch(offlineSyncProvider);
+    final isOffline = syncState.isOfflineMode;
+    final pending = syncState.pendingCount;
+
+    final syncLabel = isOffline
+        ? (pending > 0 ? 'Offline • $pending' : 'Offline')
+        : (pending > 0 ? 'Sync ($pending)' : 'Synced');
+    final syncBg = isOffline
+        ? const Color(0xFFFDF0E9)
+        : (pending > 0 ? const Color(0xFFFFFBEB) : const Color(0xFFE9F6EE));
+    final syncBorder = isOffline
+        ? const Color(0xFFE7B69B)
+        : (pending > 0 ? const Color(0xFFE9CA79) : const Color(0xFFA8DBB9));
+    final syncColor = isOffline
+        ? AppColors.terracottaDark
+        : (pending > 0 ? const Color(0xFF92400E) : AppColors.primaryGreenDark);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                dashboard?.greeting ?? 'Good morning, Ravi',
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
-                  color: AppColors.textPrimary,
-                  letterSpacing: -0.5,
-                ),
+        Text(
+          dashboard?.greeting ?? 'Good morning, Ravi',
+          style: const TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w900,
+            color: AppColors.textPrimary,
+            letterSpacing: -0.5,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF4EAD8),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: AppColors.warmBorder),
               ),
-              const SizedBox(height: 4),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF4EAD8),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.warmBorder),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.location_on_rounded,
-                      size: 14,
-                      color: AppColors.terracotta,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.location_on_rounded,
+                    size: 14,
+                    color: AppColors.terracotta,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    dashboard?.locationLabel ?? 'Ananthagiri • Vikarabad',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textSecondary,
                     ),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        dashboard?.locationLabel ?? 'Ananthagiri • Vikarabad',
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textSecondary,
+                  ),
+                ],
+              ),
+            ),
+            // Week 21 Offline-First Outbox & Batch Sync Launcher Pill
+            GestureDetector(
+              onTap: () => showOfflineSyncStudio(context),
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: syncBg,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: syncBorder, width: 1.2),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isOffline
+                            ? Icons.cloud_off_rounded
+                            : (pending > 0
+                                ? Icons.sync_rounded
+                                : Icons.cloud_done_rounded),
+                        size: 14,
+                        color: syncColor,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        syncLabel,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: syncColor,
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ],
     );
@@ -701,20 +757,39 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   final nav = Navigator.of(ctx);
                   final messenger = ScaffoldMessenger.of(context);
                   final cost = double.tryParse(costController.text) ?? 0.0;
-                  await ref.read(homeProvider.notifier).logActionAsActivity(
-                        taskId: action.id,
-                        activityType: activityType,
-                        description: descController.text.trim().isEmpty
-                            ? action.title
-                            : descController.text.trim(),
-                        cost: cost,
-                      );
+                  final desc = descController.text.trim().isEmpty
+                      ? action.title
+                      : descController.text.trim();
+                  final isOffline =
+                      ref.read(offlineSyncProvider).isOfflineMode;
+                  if (isOffline) {
+                    await ref.read(offlineSyncProvider.notifier).enqueueMutation(
+                          mutationType: 'farm_activity',
+                          displayTitle: '$desc (₹${cost.toStringAsFixed(0)})',
+                          payload: {
+                            'task_id': action.id,
+                            'activity_type': activityType,
+                            'description': desc,
+                            'cost_incurred': cost,
+                          },
+                        );
+                  } else {
+                    await ref.read(homeProvider.notifier).logActionAsActivity(
+                          taskId: action.id,
+                          activityType: activityType,
+                          description: desc,
+                          cost: cost,
+                        );
+                  }
                   if (ctx.mounted) nav.pop();
                   if (mounted) {
                     messenger.showSnackBar(
-                      const SnackBar(
-                        content:
-                            Text('Logged to My Farm & updated weekly progress!'),
+                      SnackBar(
+                        content: Text(
+                          isOffline
+                              ? 'Saved offline to Outbox! Tap Sync when back in signal.'
+                              : 'Logged to My Farm & updated weekly progress!',
+                        ),
                       ),
                     );
                   }

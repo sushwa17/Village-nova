@@ -9,6 +9,7 @@ import time
 
 from app.core.config import settings
 from app.agents.dispatcher import ToolDispatcher
+from app.agents.guardrails import hallucination_guardrail
 from app.services.knowledge import knowledge_service
 from app.services.cache import semantic_cache
 
@@ -98,6 +99,7 @@ class AIOrchestrator:
         # 2. Testing Environment Override
         if os.getenv("TESTING", "").lower() in ("true", "1") or "pytest" in sys.modules:
             response = self._fallback_rule_engine(resident_context, user_message)
+            response = hallucination_guardrail.validate_response(user_message, response)
             latency = max(1, int((time.perf_counter() - start_time) * 1000))
             response.latency_ms = latency
             response.conversation_id = conversation_id
@@ -119,6 +121,7 @@ class AIOrchestrator:
                     user_message
                 )
                 if gemini_response:
+                    gemini_response = hallucination_guardrail.validate_response(user_message, gemini_response)
                     latency = max(1, int((time.perf_counter() - start_time) * 1000))
                     gemini_response.latency_ms = latency
                     gemini_response.conversation_id = conversation_id
@@ -132,6 +135,7 @@ class AIOrchestrator:
 
         # 4. Fallback to Grounded Regional Engine
         fallback_response = self._fallback_rule_engine(resident_context, user_message)
+        fallback_response = hallucination_guardrail.validate_response(user_message, fallback_response)
         latency = max(1, int((time.perf_counter() - start_time) * 1000))
         fallback_response.latency_ms = latency
         fallback_response.conversation_id = conversation_id
