@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
+from app.core.security_middleware import SecurityAndTimeoutMiddleware
 from app.api.v1.health import router as health_router
 from app.api.v1.resident import router as resident_router
 from app.api.v1.home import router as home_router
@@ -26,6 +27,9 @@ app = FastAPI(
     docs_url=f"{settings.API_V1_PREFIX}/docs",
     redoc_url=f"{settings.API_V1_PREFIX}/redoc",
 )
+
+# Configure OWASP Security Headers & Edge-Case Request Timeout Guard (Week 24)
+app.add_middleware(SecurityAndTimeoutMiddleware, timeout_seconds=15.0)
 
 # Configure CORS
 app.add_middleware(

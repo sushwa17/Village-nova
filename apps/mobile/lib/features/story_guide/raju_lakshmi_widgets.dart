@@ -525,91 +525,133 @@ class _StoryCompanionBannerState extends State<StoryCompanionBanner> {
             ],
           ),
           const SizedBox(height: 10),
-          // Bottom action bar: step dots + Next tip + Interactive Story Modal
-          Row(
+          // Bottom action bar: step dots + Next tip + Interactive Story Modal (Week 24 Wrap & >=48dp touch targets)
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
             children: [
-              if (steps.length > 1) ...[
-                for (int i = 0; i < steps.length; i++)
-                  Container(
-                    width: i == safeIdx ? 16 : 6,
-                    height: 6,
-                    margin: const EdgeInsets.only(right: 4),
-                    decoration: BoxDecoration(
-                      color: i == safeIdx
-                          ? accentColor
-                          : accentColor.withOpacity(0.28),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                  ),
-                const SizedBox(width: 6),
-                InkWell(
-                  onTap: () => setState(
-                    () => _stepIndex = (_stepIndex + 1) % steps.length,
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 3,
-                    ),
-                    child: Text(
-                      _lang == 'te'
-                          ? 'తదుపరి చిట్కా →'
-                          : _lang == 'hi'
-                              ? 'अगला टिप →'
-                              : 'Next Tip →',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
-                        color: accentColor,
+              if (steps.length > 1)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ExcludeSemantics(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (int i = 0; i < steps.length; i++)
+                            Container(
+                              width: i == safeIdx ? 16 : 6,
+                              height: 6,
+                              margin: const EdgeInsets.only(right: 4),
+                              decoration: BoxDecoration(
+                                color: i == safeIdx
+                                    ? accentColor
+                                    : accentColor.withOpacity(0.28),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                  ),
-                ),
-              ],
-              const Spacer(),
-              if (widget.showOpenGuideButton)
-                GestureDetector(
-                  onTap: () => showRajuLakshmiStorySheet(
-                    context,
-                    screenId: widget.screenId,
-                    initialLang: _lang,
-                    actionHandlers: widget.actionHandlers,
-                  ),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.cardSurface,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: accentColor.withOpacity(0.45),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.menu_book_rounded,
-                          size: 13,
-                          color: accentColor,
+                    const SizedBox(width: 6),
+                    Semantics(
+                      button: true,
+                      label: 'Next story tip, ${safeIdx + 1} of ${steps.length}',
+                      excludeSemantics: true,
+                      child: InkWell(
+                        onTap: () => setState(
+                          () => _stepIndex = (_stepIndex + 1) % steps.length,
                         ),
-                        const SizedBox(width: 4),
-                        Text(
-                          _lang == 'te'
-                              ? 'పూర్తి కథ'
-                              : _lang == 'hi'
-                                  ? 'पूरी कहानी'
-                                  : 'Story Guide',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: accentColor,
+                        borderRadius: BorderRadius.circular(12),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 44, minWidth: 48),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 10,
+                            ),
+                            child: Center(
+                              widthFactor: 1.0,
+                              child: Text(
+                                _lang == 'te'
+                                    ? 'తదుపరి చిట్కా →'
+                                    : _lang == 'hi'
+                                        ? 'अगला टिप →'
+                                        : 'Next Tip →',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: isRaju
+                                      ? AppColors.primaryGreenDark
+                                      : AppColors.terracottaDark,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                      ],
+                      ),
+                    ),
+                  ],
+                ),
+              if (widget.showOpenGuideButton)
+                Semantics(
+                  button: true,
+                  label: 'Open full Raju and Lakshmi story guide',
+                  excludeSemantics: true,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => showRajuLakshmiStorySheet(
+                      context,
+                      screenId: widget.screenId,
+                      initialLang: _lang,
+                      actionHandlers: widget.actionHandlers,
+                    ),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44, minWidth: 48),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.cardSurface,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: accentColor.withOpacity(0.55),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ExcludeSemantics(
+                              child: Icon(
+                                Icons.menu_book_rounded,
+                                size: 15,
+                                color: isRaju
+                                    ? AppColors.primaryGreenDark
+                                    : AppColors.terracottaDark,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              _lang == 'te'
+                                  ? 'పూర్తి కథ'
+                                  : _lang == 'hi'
+                                      ? 'पूरी कहानी'
+                                      : 'Story Guide',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                                color: isRaju
+                                    ? AppColors.primaryGreenDark
+                                    : AppColors.terracottaDark,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -916,28 +958,47 @@ class _RajuLakshmiStoryModalState extends State<_RajuLakshmiStoryModal> {
                               ),
                               const Spacer(),
                               if (_activeQuickTopic == null)
-                                Text(
-                                  '${_stepIdx + 1} / ${steps.length}',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.textMuted,
+                                Semantics(
+                                  label: 'Step ${_stepIdx + 1} of ${steps.length}',
+                                  excludeSemantics: true,
+                                  child: Text(
+                                    '${_stepIdx + 1} / ${steps.length}',
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.textSecondary,
+                                    ),
                                   ),
                                 )
                               else
-                                InkWell(
-                                  onTap: () =>
-                                      setState(() => _activeQuickTopic = null),
-                                  child: Text(
-                                    _lang == 'te'
-                                        ? '← కథకు తిరిగి'
-                                        : _lang == 'hi'
-                                            ? '← कहानी पर लौटें'
-                                            : '← Back to Story',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: accent,
+                                Semantics(
+                                  button: true,
+                                  label: 'Back to story steps',
+                                  excludeSemantics: true,
+                                  child: InkWell(
+                                    onTap: () =>
+                                        setState(() => _activeQuickTopic = null),
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(minHeight: 44, minWidth: 48),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                                        child: Center(
+                                          widthFactor: 1.0,
+                                          child: Text(
+                                            _lang == 'te'
+                                                ? '← కథకు తిరిగి'
+                                                : _lang == 'hi'
+                                                    ? '← कहानी पर लौटें'
+                                                    : '← Back to Story',
+                                            style: const TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: AppColors.terracottaDark,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -1100,58 +1161,70 @@ class _RajuLakshmiStoryModalState extends State<_RajuLakshmiStoryModal> {
                       final isRajuTopic = topic.speaker == StorySpeaker.raju;
                       final color = isRajuTopic
                           ? AppColors.primaryGreen
-                          : AppColors.terracotta;
-                      return GestureDetector(
-                        onTap: () => setState(() {
-                          _activeQuickTopic = isSelected ? null : topic;
-                        }),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 7,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? color
-                                : AppColors.cardSurface,
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(
-                              color: isSelected ? color : AppColors.warmBorder,
-                              width: 1.3,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
+                          : AppColors.terracottaDark;
+                      return Semantics(
+                        button: true,
+                        selected: isSelected,
+                        label: topic.chip(_lang),
+                        excludeSemantics: true,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => setState(() {
+                            _activeQuickTopic = isSelected ? null : topic;
+                          }),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 11,
+                              ),
+                              decoration: BoxDecoration(
                                 color: isSelected
-                                    ? color.withOpacity(0.4)
-                                    : AppColors.warmLip,
-                                offset: const Offset(0, 2.5),
-                                blurRadius: 0,
-                              ),
-                            ],
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              CircleAvatar(
-                                radius: 9,
-                                backgroundImage: AssetImage(
-                                  isRajuTopic
-                                      ? 'assets/images/raju_portrait.png'
-                                      : 'assets/images/lakshmi_portrait.png',
+                                    ? color
+                                    : AppColors.cardSurface,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: isSelected ? color : AppColors.warmBorder,
+                                  width: 1.3,
                                 ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: isSelected
+                                        ? color.withOpacity(0.4)
+                                        : AppColors.warmLip,
+                                    offset: const Offset(0, 2.5),
+                                    blurRadius: 0,
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 6),
-                              Text(
-                                topic.chip(_lang),
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
-                                  color: isSelected
-                                      ? Colors.white
-                                      : AppColors.textPrimary,
-                                ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  ExcludeSemantics(
+                                    child: CircleAvatar(
+                                      radius: 10,
+                                      backgroundImage: AssetImage(
+                                        isRajuTopic
+                                            ? 'assets/images/raju_portrait.png'
+                                            : 'assets/images/lakshmi_portrait.png',
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 7),
+                                  Text(
+                                    topic.chip(_lang),
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: isSelected
+                                          ? Colors.white
+                                          : AppColors.textPrimary,
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       );
@@ -1179,9 +1252,9 @@ class _LangMiniSwitcher extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const items = [
-      ('en', 'EN'),
-      ('te', 'తె'),
-      ('hi', 'हि'),
+      ('en', 'EN', 'English'),
+      ('te', 'తె', 'Telugu'),
+      ('hi', 'हि', 'Hindi'),
     ];
     return Container(
       padding: const EdgeInsets.all(2),
@@ -1194,20 +1267,31 @@ class _LangMiniSwitcher extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: items.map((item) {
           final isSel = selected == item.$1;
-          return GestureDetector(
-            onTap: () => onSelect(item.$1),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
-              decoration: BoxDecoration(
-                color: isSel ? AppColors.primaryGreen : Colors.transparent,
-                borderRadius: BorderRadius.circular(11),
-              ),
-              child: Text(
-                item.$2,
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  color: isSel ? Colors.white : AppColors.textSecondary,
+          return Semantics(
+            button: true,
+            selected: isSel,
+            label: 'Switch language to ${item.$3}',
+            excludeSemantics: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onSelect(item.$1),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                child: Container(
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: isSel ? AppColors.primaryGreen : Colors.transparent,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Text(
+                    item.$2,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      color: isSel ? Colors.white : AppColors.textPrimary,
+                    ),
+                  ),
                 ),
               ),
             ),

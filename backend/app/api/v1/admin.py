@@ -24,8 +24,14 @@ from app.services.db_audit import (
     run_clean_clone_migration_verification,
     run_migration_index_and_rls_audit,
 )
+from app.services.pilot_trial import pilot_trial_service
 from app.services.red_team import run_red_team_safety_audit
 from app.services.schemes import SCHEMES_CATALOG
+from app.services.security_pen_test import (
+    get_backup_verification_history,
+    run_automated_backup_verification,
+    run_penetration_test_audit,
+)
 from app.services.sync import offline_sync_service
 
 router = APIRouter(prefix="/admin", tags=["Supervisor Admin Portal APIs"])
@@ -453,3 +459,100 @@ async def get_week23_staging_readiness(
             },
         }
     )
+
+
+class PilotFeedbackCreateRequest(BaseModel):
+    participant_code: str = Field(default="", max_length=32)
+    village_name: str = Field(..., min_length=2, max_length=80)
+    role_segment: str = Field(default="farmer", max_length=40)
+    preferred_language: str = Field(default="te", max_length=16)
+    network_profile: str = Field(default="3g", max_length=24)
+    task_completed: bool = True
+    touch_target_rating: int = Field(default=5, ge=1, le=5)
+    font_legibility_rating: int = Field(default=5, ge=1, le=5)
+    ai_brevity_rating: int = Field(default=5, ge=1, le=5)
+    notes: str = Field(default="", max_length=400)
+
+
+@router.get("/pilot-security-audit", response_model=APIResponse[Dict[str, Any]])
+async def get_week24_pilot_and_security_audit(
+    current_user: AuthenticatedResident = Depends(get_current_user),
+):
+    """
+    Week 24 Village Pilot Trial, Final OWASP Penetration Testing & Automated DB Backup Audit:
+    Aggregates 30-user rural field trial metrics, <=50-word brevity compliance,
+    10-control penetration test audit, and SHA-256 backup/restore drill history.
+    """
+    pilot = pilot_trial_service.get_pilot_summary()
+    pen_test = run_penetration_test_audit()
+    backups = get_backup_verification_history()
+    latest_backup = backups[0] if backups else run_automated_backup_verification()
+
+    go_live_ready = (
+        pilot["overall_status"] == "pass"
+        and pen_test["overall_status"] == "pass"
+        and latest_backup["overall_status"] == "pass"
+    )
+
+    return APIResponse(
+        data={
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "milestone": "Week 24 — Village Pilot Trial, Final Pen-Test & Automated Backup Verification",
+            "overall_status": "go_live_approved" if go_live_ready else "attention_needed",
+            "pilot_trial": pilot,
+            "penetration_test": pen_test,
+            "backup_verification": {
+                "latest": latest_backup,
+                "history": backups[:8],
+            },
+        }
+    )
+
+
+@router.post("/pilot/feedback", response_model=APIResponse[Dict[str, Any]], status_code=status.HTTP_201_CREATED)
+async def submit_village_pilot_feedback(
+    payload: PilotFeedbackCreateRequest,
+    current_user: AuthenticatedResident = Depends(get_current_user),
+):
+    """Records live field usability feedback from a rural village pilot tester."""
+    entry = pilot_trial_service.submit_feedback(
+        participant_code=payload.participant_code,
+        village_name=payload.village_name,
+        role_segment=payload.role_segment,
+        preferred_language=payload.preferred_language,
+        network_profile=payload.network_profile,
+        task_completed=payload.task_completed,
+        touch_target_rating=payload.touch_target_rating,
+        font_legibility_rating=payload.font_legibility_rating,
+        ai_brevity_rating=payload.ai_brevity_rating,
+        notes=payload.notes,
+    )
+    audit = _record_admin_action(
+        action_type="log_pilot_feedback",
+        target_entity_id=entry["participant_code"],
+        supervisor_id=str(current_user.user_id),
+        notes=(
+            f"{entry['village_name']} ({entry['role_segment']}): "
+            f"touch {entry['touch_target_rating']}/5, font {entry['font_legibility_rating']}/5, "
+            f"brevity {entry['ai_brevity_rating']}/5"
+        ),
+    )
+    return APIResponse(data={**entry, "audit_id": audit["audit_id"]})
+
+
+@router.post("/backup/verify", response_model=APIResponse[Dict[str, Any]])
+async def trigger_automated_backup_verification(
+    current_user: AuthenticatedResident = Depends(get_current_user),
+):
+    """Runs an on-demand gzip + SHA-256 database backup & clean-clone restore verification drill."""
+    receipt = run_automated_backup_verification(verified_by=str(current_user.user_id))
+    audit = _record_admin_action(
+        action_type="verify_db_backup",
+        target_entity_id=receipt["verification_id"],
+        supervisor_id=str(current_user.user_id),
+        notes=(
+            f"Verified {receipt['tables_restored']}/{receipt['tables_expected']} tables restored • "
+            f"SHA-256 {receipt['snapshot_sha256'][:12]}..."
+        ),
+    )
+    return APIResponse(data={**receipt, "audit_id": audit["audit_id"]})

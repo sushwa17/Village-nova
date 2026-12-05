@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:villagenova/core/theme/app_theme.dart';
+import 'package:villagenova/core/theme/stitch_tokens.dart';
 import 'package:villagenova/widgets/depth_3d_widgets.dart';
 import 'package:villagenova/widgets/stitch_action_card.dart';
 import 'package:villagenova/widgets/stitch_badge.dart';
@@ -263,5 +264,11 @@ void main() {
         },
       );
     }
+
+    test('Week 24 rural daylight font legibility tokens maintain >= 12sp floor', () {
+      expect(StitchTokens.badge.fontSize ?? 0, greaterThanOrEqualTo(12.0));
+      expect(StitchTokens.caption.fontSize ?? 0, greaterThanOrEqualTo(12.0));
+      expect(StitchTokens.body.fontSize ?? 0, greaterThanOrEqualTo(14.0));
+    });
   });
 }

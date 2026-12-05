@@ -168,7 +168,7 @@ class StitchTokens {
   );
 
   static const TextStyle badge = TextStyle(
-    fontSize: 10.5,
+    fontSize: 12.0,
     fontWeight: FontWeight.w800,
     letterSpacing: 0.2,
   );

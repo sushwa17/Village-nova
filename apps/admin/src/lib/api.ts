@@ -201,6 +201,84 @@ export interface StagingReadinessReport {
   };
 }
 
+export interface BackupVerificationReceipt {
+  verification_id: string;
+  verified_at: string;
+  verified_by: string;
+  snapshot_sha256: string;
+  raw_bytes: number;
+  compressed_bytes: number;
+  compression_ratio_pct: number;
+  migrations_included: number;
+  tables_expected: number;
+  tables_restored: number;
+  checksum_verified: boolean;
+  restore_dry_run_passed: boolean;
+  rpo_minutes: number;
+  rto_minutes: number;
+  overall_status: string;
+  audit_id?: string;
+}
+
+export interface PilotSecurityAuditReport {
+  generated_at: string;
+  milestone: string;
+  overall_status: string;
+  pilot_trial: {
+    generated_at: string;
+    total_participants: number;
+    target_participants: number;
+    task_completion_rate_pct: number;
+    avg_touch_target_rating: number;
+    avg_font_legibility_rating: number;
+    avg_ai_brevity_rating: number;
+    max_ai_word_limit: number;
+    participants_by_village: Record<string, number>;
+    participants_by_language: Record<string, number>;
+    resolved_field_patches: Array<{
+      patch_id: string;
+      team: string;
+      issue: string;
+      resolution: string;
+      status: string;
+    }>;
+    recent_feedback: Array<{
+      id: string;
+      participant_code: string;
+      village_name: string;
+      role_segment: string;
+      preferred_language: string;
+      network_profile: string;
+      task_completed: boolean;
+      touch_target_rating: number;
+      font_legibility_rating: number;
+      ai_brevity_rating: number;
+      notes: string;
+      created_at: string;
+    }>;
+    overall_status: string;
+  };
+  penetration_test: {
+    audited_at: string;
+    total_controls: number;
+    passed_controls: number;
+    failed_controls: number;
+    security_score_pct: number;
+    overall_status: string;
+    controls: Array<{
+      id: string;
+      category: string;
+      control: string;
+      status: string;
+      evidence: string;
+    }>;
+  };
+  backup_verification: {
+    latest: BackupVerificationReceipt;
+    history: BackupVerificationReceipt[];
+  };
+}
+
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
@@ -263,6 +341,28 @@ export const adminApi = {
     apiFetch<StagingReadinessReport>("/admin/staging-readiness"),
   runRedTeamAudit: () =>
     apiFetch<RedTeamAuditReport>("/admin/red-team/run", {
+      method: "POST",
+    }),
+  getPilotSecurityAudit: () =>
+    apiFetch<PilotSecurityAuditReport>("/admin/pilot-security-audit"),
+  submitPilotFeedback: (body: {
+    participant_code: string;
+    village_name: string;
+    role_segment: string;
+    preferred_language: string;
+    network_profile: string;
+    task_completed: boolean;
+    touch_target_rating: number;
+    font_legibility_rating: number;
+    ai_brevity_rating: number;
+    notes: string;
+  }) =>
+    apiFetch("/admin/pilot/feedback", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  verifyBackupNow: () =>
+    apiFetch<BackupVerificationReceipt>("/admin/backup/verify", {
       method: "POST",
     }),
 };

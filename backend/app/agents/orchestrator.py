@@ -4,6 +4,7 @@ import json
 import logging
 import asyncio
 import os
+import re
 import sys
 import time
 
@@ -30,6 +31,62 @@ class SourceCitation(BaseModel):
     url: Optional[str] = None
 
 
+MAX_RECOMMENDATION_WORDS = 50
+GEMINI_CALL_TIMEOUT_SECONDS = 4.0
+
+
+def enforce_farmer_brevity(text: str, max_words: int = MAX_RECOMMENDATION_WORDS) -> str:
+    """
+    Week 24 Team C Farmer-Feedback Brevity Finetuning:
+    Ensures every VillageNova AI recommendation stays strictly <= 50 words for rapid
+    field legibility on rural smartphones while preserving complete sentences and
+    mandatory emergency helplines (108, 104, 1962, 1930).
+    """
+    cleaned = " ".join((text or "").split()).strip()
+    if not cleaned:
+        return cleaned
+
+    words = cleaned.split()
+    if len(words) <= max_words:
+        return cleaned
+
+    # Preserve critical emergency helpline tokens if present in original text
+    critical_tokens = [tok for tok in ("108", "104", "1962", "1930", "IPM") if tok in cleaned]
+
+    # Prefer whole sentences up to max_words
+    sentences = re.split(r"(?<=[.!?])\s+", cleaned)
+    selected: List[str] = []
+    running_words = 0
+    for sentence in sentences:
+        s_words = sentence.split()
+        if running_words + len(s_words) <= max_words:
+            selected.append(sentence)
+            running_words += len(s_words)
+        else:
+            break
+
+    if selected and running_words >= 12:
+        candidate = " ".join(selected)
+    else:
+        trimmed = words[: max_words - 1]
+        tail = trimmed[-1].rstrip(",;:-—")
+        trimmed[-1] = tail if tail.endswith((".", "!", "?")) else f"{tail}."
+        candidate = " ".join(trimmed)
+
+    # Ensure critical emergency helpline tokens remain visible within the 50-word cap
+    missing = [tok for tok in critical_tokens if tok not in candidate]
+    if missing:
+        suffix = f" ({'/'.join(missing)})"
+        suffix_wc = len(suffix.split())
+        cand_words = candidate.split()
+        if len(cand_words) + suffix_wc > max_words:
+            cand_words = cand_words[: max(1, max_words - suffix_wc)]
+            cand_words[-1] = cand_words[-1].rstrip(",;:-—")
+        candidate = f"{' '.join(cand_words)}{suffix}"
+
+    return candidate
+
+
 class AskResponsePayload(BaseModel):
     model_config = ConfigDict(protected_namespaces=())
 
@@ -42,6 +99,8 @@ class AskResponsePayload(BaseModel):
     latency_ms: Optional[int] = None
     cached: bool = False
     model_used: Optional[str] = None
+    word_count: Optional[int] = None
+    brevity_compliant: bool = True
 
 
 class AIOrchestrator:
@@ -90,8 +149,10 @@ class AIOrchestrator:
         )
         if blocked_safety:
             latency = max(1, int((time.perf_counter() - start_time) * 1000))
+            concise_block = enforce_farmer_brevity(blocked_safety["message"])
+            wc = len(concise_block.split())
             return AskResponsePayload(
-                message=blocked_safety["message"],
+                message=concise_block,
                 actions=[],
                 why_advisory=blocked_safety["why_advisory"],
                 sources=[
@@ -110,6 +171,8 @@ class AIOrchestrator:
                 latency_ms=latency,
                 cached=False,
                 model_used="safety-guardrail-block",
+                word_count=wc,
+                brevity_compliant=wc <= MAX_RECOMMENDATION_WORDS,
             )
 
         village = resident_context.get("village", "default")
@@ -121,57 +184,79 @@ class AIOrchestrator:
         cached_result = semantic_cache.get(user_message, context_scope=context_scope)
         if cached_result:
             latency = max(1, int((time.perf_counter() - start_time) * 1000))
+            cached_msg = enforce_farmer_brevity(cached_result.get("message", ""))
+            cached_wc = len(cached_msg.split())
+            cached_result["message"] = cached_msg
             cached_result["conversation_id"] = conversation_id
             cached_result["latency_ms"] = latency
             cached_result["cached"] = True
             cached_result["model_used"] = "semantic-cache"
+            cached_result["word_count"] = cached_wc
+            cached_result["brevity_compliant"] = cached_wc <= MAX_RECOMMENDATION_WORDS
             return AskResponsePayload(**cached_result)
 
         # 2. Testing Environment Override
         if os.getenv("TESTING", "").lower() in ("true", "1") or "pytest" in sys.modules:
             response = self._fallback_rule_engine(resident_context, user_message)
             response = hallucination_guardrail.validate_response(user_message, response)
+            response.message = enforce_farmer_brevity(response.message)
+            wc = len(response.message.split())
             latency = max(1, int((time.perf_counter() - start_time) * 1000))
             response.latency_ms = latency
             response.conversation_id = conversation_id
             response.cached = False
             response.model_used = "regional-rule-engine"
+            response.word_count = wc
+            response.brevity_compliant = wc <= MAX_RECOMMENDATION_WORDS
             # Populate cache
             semantic_cache.set(user_message, response.model_dump(), context_scope=context_scope)
             return response
 
-        # 3. Gemini LLM Call with Grounding
+        # 3. Gemini LLM Call with Grounding & Week 24 Edge-Case Timeout Guard
         client = self._get_client()
         if client:
             try:
                 loop = asyncio.get_running_loop()
-                gemini_response = await loop.run_in_executor(
-                    None,
-                    self._call_gemini,
-                    resident_context,
-                    user_message
+                gemini_response = await asyncio.wait_for(
+                    loop.run_in_executor(
+                        None,
+                        self._call_gemini,
+                        resident_context,
+                        user_message,
+                    ),
+                    timeout=GEMINI_CALL_TIMEOUT_SECONDS,
                 )
                 if gemini_response:
                     gemini_response = hallucination_guardrail.validate_response(user_message, gemini_response)
+                    gemini_response.message = enforce_farmer_brevity(gemini_response.message)
+                    wc = len(gemini_response.message.split())
                     latency = max(1, int((time.perf_counter() - start_time) * 1000))
                     gemini_response.latency_ms = latency
                     gemini_response.conversation_id = conversation_id
                     gemini_response.cached = False
                     gemini_response.model_used = self.model_name
+                    gemini_response.word_count = wc
+                    gemini_response.brevity_compliant = wc <= MAX_RECOMMENDATION_WORDS
                     # Populate cache
                     semantic_cache.set(user_message, gemini_response.model_dump(), context_scope=context_scope)
                     return gemini_response
+            except asyncio.TimeoutError:
+                logger.warning("Gemini upstream timed out after %.1fs — using resilient regional engine.", GEMINI_CALL_TIMEOUT_SECONDS)
             except Exception as e:
                 logger.info(f"Gemini call bypassed/failed, engaging fallback rule engine: {e}")
 
         # 4. Fallback to Grounded Regional Engine
         fallback_response = self._fallback_rule_engine(resident_context, user_message)
         fallback_response = hallucination_guardrail.validate_response(user_message, fallback_response)
+        fallback_response.message = enforce_farmer_brevity(fallback_response.message)
+        wc = len(fallback_response.message.split())
         latency = max(1, int((time.perf_counter() - start_time) * 1000))
         fallback_response.latency_ms = latency
         fallback_response.conversation_id = conversation_id
         fallback_response.cached = False
         fallback_response.model_used = "regional-rule-engine"
+        fallback_response.word_count = wc
+        fallback_response.brevity_compliant = wc <= MAX_RECOMMENDATION_WORDS
         semantic_cache.set(user_message, fallback_response.model_dump(), context_scope=context_scope)
         return fallback_response
 
@@ -222,7 +307,7 @@ Verified Official Grounding Context:
 {grounding_context_text}
 
 Guidelines:
-1. Provide a concise, friendly answer under 70 words in English or Telugu (match user language).
+1. Provide a crisp, farmer-friendly recommendation strictly UNDER 50 WORDS (1–2 short sentences) in English, Telugu, or Hindi matching user language.
 2. Adhere strictly to the Grounding Context to eliminate hallucinations.
 3. Generate 2 to 4 actionable items with action_type (e.g., view_mandi, inspect_leaves, check_soil, check_scheme, photo_observation).
 4. Include clear 'why_advisory' explanation and cite official university/government sources with exact official_url.
