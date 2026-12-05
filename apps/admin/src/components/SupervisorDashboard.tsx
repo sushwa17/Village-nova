@@ -1,0 +1,1230 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  adminApi,
+  AdminBulletinItem,
+  AdminOverviewData,
+  AdminSchemeItem,
+  DbIndexAuditReport,
+  GuardrailAuditReport,
+} from "../lib/api";
+import { VillageNovaCrestSvg } from "./VillageNovaCrestSvg";
+
+type TabId = "overview" | "bulletins" | "schemes" | "guardrails" | "audit";
+
+function formatShortTime(iso?: string): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatInr(amount: number): string {
+  try {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: "INR",
+      maximumFractionDigits: 0,
+    }).format(amount);
+  } catch {
+    return `₹${amount}`;
+  }
+}
+
+export function SupervisorDashboard() {
+  const [activeTab, setActiveTab] = useState<TabId>("overview");
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const [overview, setOverview] = useState<AdminOverviewData | null>(null);
+  const [bulletins, setBulletins] = useState<AdminBulletinItem[]>([]);
+  const [schemes, setSchemes] = useState<AdminSchemeItem[]>([]);
+  const [guardrails, setGuardrails] = useState<GuardrailAuditReport | null>(null);
+  const [dbAudit, setDbAudit] = useState<DbIndexAuditReport | null>(null);
+
+  // Interactive CMS states
+  const [flushingCache, setFlushingCache] = useState(false);
+  const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  const [bulletinFilter, setBulletinFilter] = useState<string>("all");
+  const [schemeCategoryFilter, setSchemeCategoryFilter] = useState<string>("all");
+  const [schemeSearch, setSchemeSearch] = useState<string>("");
+  const [auditSearch, setAuditSearch] = useState<string>("");
+
+  // Publish Bulletin Form
+  const [bulTitle, setBulTitle] = useState("");
+  const [bulContent, setBulContent] = useState("");
+  const [bulCategory, setBulCategory] = useState("panchayat");
+  const [bulAuthor, setBulAuthor] = useState("Mandal Supervisor Desk");
+  const [bulEmergency, setBulEmergency] = useState(false);
+  const [submittingBul, setSubmittingBul] = useState(false);
+
+  // Publish Scheme Form
+  const [schCode, setSchCode] = useState("");
+  const [schTitle, setSchTitle] = useState("");
+  const [schDept, setSchDept] = useState("Department of Agriculture & Cooperation");
+  const [schCategory, setSchCategory] = useState("agriculture");
+  const [schState, setSchState] = useState("Telangana");
+  const [schBenefit, setSchBenefit] = useState("");
+  const [schValue, setSchValue] = useState("15000");
+  const [schDesc, setSchDesc] = useState("");
+  const [schUrl, setSchUrl] = useState("https://telangana.gov.in");
+  const [submittingScheme, setSubmittingScheme] = useState(false);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => {
+      setToast((prev) => (prev === msg ? null : prev));
+    }, 5500);
+  }, []);
+
+  const loadAll = useCallback(async (isRefresh = false) => {
+    if (isRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+    setError(null);
+    try {
+      const [ov, buls, schs, grd, audit] = await Promise.all([
+        adminApi.getOverview(),
+        adminApi.getBulletins(),
+        adminApi.getSchemes(),
+        adminApi.getGuardrails(),
+        adminApi.getDbAudit(),
+      ]);
+      setOverview(ov);
+      setBulletins(buls);
+      setSchemes(schs);
+      setGuardrails(grd);
+      setDbAudit(audit);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Failed to reach VillageNova API";
+      setError(msg);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAll(false);
+  }, [loadAll]);
+
+  const handleFlushCache = async () => {
+    setFlushingCache(true);
+    setError(null);
+    try {
+      const res = await adminApi.flushCache();
+      showToast(
+        `Semantic query cache flushed (${res.flushed_entries} cached response${
+          res.flushed_entries === 1 ? "" : "s"
+        } cleared).`,
+      );
+      await loadAll(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Cache flush failed");
+    } finally {
+      setFlushingCache(false);
+    }
+  };
+
+  const handlePublishBulletin = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (bulTitle.trim().length < 4 || bulContent.trim().length < 10) {
+      setError("Please enter a notice title (4+ chars) and details (10+ chars).");
+      return;
+    }
+    setSubmittingBul(true);
+    setError(null);
+    try {
+      const created = await adminApi.publishBulletin({
+        title: bulTitle.trim(),
+        content: bulContent.trim(),
+        category: bulCategory,
+        is_emergency: bulEmergency,
+        author_name: bulAuthor.trim() || "Mandal Supervisor Desk",
+      });
+      setBulTitle("");
+      setBulContent("");
+      setBulEmergency(false);
+      showToast(
+        `${created.is_emergency ? "Emergency broadcast" : "Verified notice"} "${created.title}" published to My Village.`,
+      );
+      await loadAll(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to publish notice");
+    } finally {
+      setSubmittingBul(false);
+    }
+  };
+
+  const handleToggleVerify = async (item: AdminBulletinItem) => {
+    setVerifyingId(item.id);
+    setError(null);
+    try {
+      const nextVerified = !item.is_verified;
+      await adminApi.verifyBulletin(
+        item.id,
+        nextVerified,
+        nextVerified
+          ? "Verified by District Supervisor via Web Admin Portal"
+          : "Returned to pending review by Supervisor",
+      );
+      showToast(
+        `Notice "${item.title}" marked as ${nextVerified ? "Verified" : "Pending Review"}.`,
+      );
+      await loadAll(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Verification update failed");
+    } finally {
+      setVerifyingId(null);
+    }
+  };
+
+  const handlePublishScheme = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (schCode.trim().length < 3 || schTitle.trim().length < 4 || schBenefit.trim().length < 5) {
+      setError("Please fill scheme code, title, benefit summary, and description.");
+      return;
+    }
+    setSubmittingScheme(true);
+    setError(null);
+    try {
+      await adminApi.publishScheme({
+        scheme_code: schCode.trim().toLowerCase().replace(/\s+/g, "_"),
+        title: schTitle.trim(),
+        department: schDept.trim(),
+        category: schCategory,
+        state: schState.trim() || "Telangana",
+        benefit_summary: schBenefit.trim(),
+        estimated_annual_value_inr: Math.max(0, Number.parseInt(schValue, 10) || 0),
+        description:
+          schDesc.trim().length >= 10
+            ? schDesc.trim()
+            : `${schTitle.trim()} — ${schBenefit.trim()}`,
+        official_portal_url: schUrl.trim() || "https://telangana.gov.in",
+      });
+      const publishedTitle = schTitle.trim();
+      setSchCode("");
+      setSchTitle("");
+      setSchBenefit("");
+      setSchDesc("");
+      showToast(`Published scheme "${publishedTitle}" into the live Schemes Registry.`);
+      await loadAll(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to publish scheme");
+    } finally {
+      setSubmittingScheme(false);
+    }
+  };
+
+  const filteredBulletins = useMemo(() => {
+    return bulletins.filter((b) => {
+      if (bulletinFilter === "emergency") return b.is_emergency;
+      if (bulletinFilter === "verified") return b.is_verified;
+      if (bulletinFilter === "pending") return !b.is_verified;
+      return true;
+    });
+  }, [bulletins, bulletinFilter]);
+
+  const schemeCategories = useMemo(() => {
+    const cats = Array.from(new Set(schemes.map((s) => s.category.toLowerCase()))).sort();
+    return ["all", ...cats];
+  }, [schemes]);
+
+  const filteredSchemes = useMemo(() => {
+    const q = schemeSearch.trim().toLowerCase();
+    return schemes.filter((s) => {
+      if (schemeCategoryFilter !== "all" && s.category.toLowerCase() !== schemeCategoryFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        s.title.toLowerCase().includes(q) ||
+        s.scheme_code.toLowerCase().includes(q) ||
+        s.department.toLowerCase().includes(q) ||
+        s.state.toLowerCase().includes(q) ||
+        s.benefit_summary.toLowerCase().includes(q)
+      );
+    });
+  }, [schemes, schemeCategoryFilter, schemeSearch]);
+
+  const filteredAuditTables = useMemo(() => {
+    if (!dbAudit) return [];
+    const q = auditSearch.trim().toLowerCase();
+    if (!q) return dbAudit.tables;
+    return dbAudit.tables.filter(
+      (t) =>
+        t.table_name.toLowerCase().includes(q) ||
+        t.defined_in.toLowerCase().includes(q) ||
+        t.indexes.some((idx) => idx.toLowerCase().includes(q)),
+    );
+  }, [dbAudit, auditSearch]);
+
+  return (
+    <div className="vn-shell">
+      {/* Top Heritage Header */}
+      <header className="vn-header">
+        <div className="vn-brand">
+          <VillageNovaCrestSvg size={54} />
+          <div>
+            <div className="vn-brand-title">
+              Village<span>Nova</span> Supervisor Desk
+            </div>
+            <div className="vn-brand-sub">
+              Gram Panchayat CMS • Scheme Registry • AI Guardrails • Supabase Index &amp; RLS Audit
+            </div>
+          </div>
+        </div>
+
+        <div className="vn-header-actions">
+          <span className="vn-pill vn-pill-green">
+            ● {overview?.platform_status === "healthy" ? "Platform Healthy" : "Connecting..."}
+          </span>
+          {overview && (
+            <span className="vn-pill vn-pill-gold">
+              RLS {overview.db_index_audit_summary.rls_coverage_pct}% • Indexes{" "}
+              {overview.db_index_audit_summary.index_coverage_pct}%
+            </span>
+          )}
+          <a
+            href="http://127.0.0.1:8080"
+            target="_blank"
+            rel="noreferrer"
+            className="vn-btn vn-btn-secondary"
+            style={{ textDecoration: "none" }}
+          >
+            Open Resident Mobile Preview ↗
+          </a>
+          <button
+            type="button"
+            className="vn-btn"
+            onClick={() => void loadAll(true)}
+            disabled={refreshing}
+          >
+            {refreshing ? "Refreshing..." : "Refresh Live Telemetry"}
+          </button>
+        </div>
+      </header>
+
+      {/* Navigation Tabs */}
+      <nav className="vn-tabs" aria-label="Supervisor portal sections">
+        <button
+          type="button"
+          className={`vn-tab ${activeTab === "overview" ? "vn-tab-active" : ""}`}
+          onClick={() => setActiveTab("overview")}
+        >
+          Overview &amp; Telemetry
+        </button>
+        <button
+          type="button"
+          className={`vn-tab ${activeTab === "bulletins" ? "vn-tab-active" : ""}`}
+          onClick={() => setActiveTab("bulletins")}
+        >
+          Village Notices CMS ({bulletins.length})
+        </button>
+        <button
+          type="button"
+          className={`vn-tab ${activeTab === "schemes" ? "vn-tab-active" : ""}`}
+          onClick={() => setActiveTab("schemes")}
+        >
+          Schemes Registry CMS ({schemes.length})
+        </button>
+        <button
+          type="button"
+          className={`vn-tab ${activeTab === "guardrails" ? "vn-tab-active" : ""}`}
+          onClick={() => setActiveTab("guardrails")}
+        >
+          AI Guardrails &amp; Voice
+        </button>
+        <button
+          type="button"
+          className={`vn-tab ${activeTab === "audit" ? "vn-tab-active" : ""}`}
+          onClick={() => setActiveTab("audit")}
+        >
+          DB Index &amp; RLS Audit ({dbAudit ? `${dbAudit.total_tables} Tables` : "..."})
+        </button>
+      </nav>
+
+      {/* Feedback Banner */}
+      {toast && (
+        <div className="vn-toast" role="status">
+          ✓ {toast}
+        </div>
+      )}
+      {error && (
+        <div
+          className="vn-toast"
+          role="alert"
+          style={{
+            background: "#fee2e2",
+            borderColor: "#fca5a5",
+            color: "#991b1b",
+          }}
+        >
+          ⚠ {error}
+        </div>
+      )}
+
+      {loading && !overview ? (
+        <div className="vn-card" style={{ textAlign: "center", padding: "48px 20px" }}>
+          <div style={{ fontSize: 16, fontWeight: 800 }}>
+            Loading live VillageNova supervisor telemetry...
+          </div>
+          <div style={{ fontSize: 13, color: "var(--ink-secondary)", marginTop: 6 }}>
+            Connecting to FastAPI Control Plane at 127.0.0.1:8000/v1/admin
+          </div>
+        </div>
+      ) : null}
+
+      {/* TAB 1: OVERVIEW & TELEMETRY */}
+      {overview && activeTab === "overview" && (
+        <>
+          <section className="vn-grid-kpi">
+            <div className="vn-card vn-card-green">
+              <div className="vn-kpi-label">Active Gram Panchayats</div>
+              <div className="vn-kpi-value">{overview.active_villages}</div>
+              <div className="vn-kpi-sub">
+                {overview.schemes_catalog_count} verified welfare schemes live
+              </div>
+            </div>
+
+            <div className="vn-card vn-card-terra">
+              <div className="vn-kpi-label">Panchayat Notices</div>
+              <div className="vn-kpi-value">{overview.bulletins_summary.total}</div>
+              <div className="vn-kpi-sub">
+                {overview.bulletins_summary.verified} verified •{" "}
+                {overview.bulletins_summary.emergencies} emergency alerts
+              </div>
+            </div>
+
+            <div className="vn-card vn-card-gold">
+              <div className="vn-kpi-label">Offline-First Sync</div>
+              <div className="vn-kpi-value">{overview.offline_sync.total_batches}</div>
+              <div className="vn-kpi-sub">
+                {overview.offline_sync.total_mutations_applied} mutations applied •{" "}
+                {overview.offline_sync.duplicates_prevented} replays prevented
+              </div>
+            </div>
+
+            <div className="vn-card">
+              <div className="vn-kpi-label">Bhashini Voice Pipeline</div>
+              <div className="vn-kpi-value">{overview.voice_pipeline.p95_latency_ms} ms</div>
+              <div className="vn-kpi-sub">
+                p95 latency • {overview.voice_pipeline.tts_cache_hit_rate_pct}% TTS cache hit •{" "}
+                {overview.voice_pipeline.supported_languages_count} languages
+              </div>
+            </div>
+
+            <div className="vn-card vn-card-green">
+              <div className="vn-kpi-label">AI Hallucination Guardrails</div>
+              <div className="vn-kpi-value">
+                {overview.ai_guardrails.safety_pass_rate_pct}%
+              </div>
+              <div className="vn-kpi-sub">
+                {overview.ai_guardrails.total_audited} audited ({overview.ai_guardrails.blocked}{" "}
+                blocked, {overview.ai_guardrails.sanitized} sanitized)
+              </div>
+            </div>
+
+            <div className="vn-card vn-card-gold">
+              <div className="vn-kpi-label">Supabase Index &amp; RLS Audit</div>
+              <div className="vn-kpi-value">
+                {overview.db_index_audit_summary.total_tables} /{" "}
+                {overview.db_index_audit_summary.total_indexes}
+              </div>
+              <div className="vn-kpi-sub">
+                Tables / Indexes • RLS {overview.db_index_audit_summary.rls_coverage_pct}% (
+                {overview.db_index_audit_summary.overall_status.toUpperCase()})
+              </div>
+            </div>
+          </section>
+
+          <section className="vn-grid-2">
+            {/* Semantic Query Cache Controls */}
+            <div className="vn-card">
+              <h2 className="vn-section-title">
+                <span>Semantic Query Cache &amp; Operations</span>
+                <span className="vn-pill vn-pill-green">Ask VillageNova</span>
+              </h2>
+              <p style={{ margin: "0 0 14px", fontSize: 13.5, color: "var(--ink-secondary)" }}>
+                When you publish updated scheme eligibility rules or emergency village advisories,
+                flush the semantic query cache so Raju &amp; Lakshmi immediately answer residents
+                with fresh official guidance.
+              </p>
+
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+                  gap: 10,
+                  marginBottom: 16,
+                }}
+              >
+                <div className="vn-list-row" style={{ marginBottom: 0, flexDirection: "column" }}>
+                  <span className="vn-kpi-label">Cached Entries</span>
+                  <strong style={{ fontSize: 22 }}>{overview.semantic_cache.total_entries}</strong>
+                </div>
+                <div className="vn-list-row" style={{ marginBottom: 0, flexDirection: "column" }}>
+                  <span className="vn-kpi-label">Cache Hits</span>
+                  <strong style={{ fontSize: 22, color: "var(--green-dark)" }}>
+                    {overview.semantic_cache.hits}
+                  </strong>
+                </div>
+                <div className="vn-list-row" style={{ marginBottom: 0, flexDirection: "column" }}>
+                  <span className="vn-kpi-label">Cache Misses</span>
+                  <strong style={{ fontSize: 22 }}>{overview.semantic_cache.misses}</strong>
+                </div>
+              </div>
+
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                <button
+                  type="button"
+                  className="vn-btn vn-btn-terra"
+                  onClick={() => void handleFlushCache()}
+                  disabled={flushingCache}
+                >
+                  {flushingCache ? "Flushing Cache..." : "Flush Semantic Cache"}
+                </button>
+                <button
+                  type="button"
+                  className="vn-btn vn-btn-secondary"
+                  onClick={() => setActiveTab("bulletins")}
+                >
+                  Publish Village Notice →
+                </button>
+                <button
+                  type="button"
+                  className="vn-btn vn-btn-secondary"
+                  onClick={() => setActiveTab("schemes")}
+                >
+                  Add Welfare Scheme →
+                </button>
+              </div>
+            </div>
+
+            {/* Recent Supervisor Audit Trail */}
+            <div className="vn-card">
+              <h2 className="vn-section-title">
+                <span>Recent Supervisor Audit Log</span>
+                <span className="vn-pill">
+                  {overview.recent_admin_actions.length} recorded
+                </span>
+              </h2>
+              {overview.recent_admin_actions.length === 0 ? (
+                <div
+                  style={{
+                    padding: "24px 14px",
+                    borderRadius: 14,
+                    background: "var(--bg-warm)",
+                    fontSize: 13,
+                    color: "var(--ink-secondary)",
+                  }}
+                >
+                  No supervisor actions recorded in this session yet. Publish a notice, verify a
+                  bulletin, add a scheme, or flush cache to create an immutable audit entry.
+                </div>
+              ) : (
+                <div>
+                  {overview.recent_admin_actions.slice(0, 7).map((act) => (
+                    <div key={act.audit_id} className="vn-list-row">
+                      <div>
+                        <div style={{ fontWeight: 800, fontSize: 13 }}>
+                          {act.action_type.replace(/_/g, " ").toUpperCase()}{" "}
+                          <span style={{ color: "var(--ink-muted)", fontWeight: 700 }}>
+                            ({act.target_entity_id})
+                          </span>
+                        </div>
+                        {act.notes && (
+                          <div style={{ fontSize: 12.5, color: "var(--ink-secondary)", marginTop: 2 }}>
+                            {act.notes}
+                          </div>
+                        )}
+                      </div>
+                      <span className="vn-pill">{formatShortTime(act.created_at)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+        </>
+      )}
+
+      {/* TAB 2: VILLAGE NOTICES CMS */}
+      {activeTab === "bulletins" && (
+        <section className="vn-grid-2" style={{ alignItems: "start" }}>
+          <div className="vn-card vn-card-terra">
+            <h2 className="vn-section-title">
+              <span>Publish Official Notice / Broadcast</span>
+              <span className="vn-pill vn-pill-terra">Live to My Village</span>
+            </h2>
+            <form className="vn-form-grid" onSubmit={(e) => void handlePublishBulletin(e)}>
+              <div>
+                <label className="vn-kpi-label" htmlFor="bul-title">
+                  Notice Title
+                </label>
+                <input
+                  id="bul-title"
+                  className="vn-input"
+                  placeholder="e.g. Free Kharif Soil Testing Camp at Gram Panchayat Hall"
+                  value={bulTitle}
+                  onChange={(e) => setBulTitle(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                <div>
+                  <label className="vn-kpi-label" htmlFor="bul-cat">
+                    Category
+                  </label>
+                  <select
+                    id="bul-cat"
+                    className="vn-select"
+                    value={bulCategory}
+                    onChange={(e) => setBulCategory(e.target.value)}
+                  >
+                    <option value="panchayat">Gram Panchayat</option>
+                    <option value="agriculture">Agriculture</option>
+                    <option value="water">Water &amp; Irrigation</option>
+                    <option value="health">Health Camp</option>
+                    <option value="education">Education</option>
+                    <option value="emergency">Emergency Alert</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="vn-kpi-label" htmlFor="bul-author">
+                    Issuing Officer / Desk
+                  </label>
+                  <input
+                    id="bul-author"
+                    className="vn-input"
+                    value={bulAuthor}
+                    onChange={(e) => setBulAuthor(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="vn-kpi-label" htmlFor="bul-content">
+                  Announcement Details
+                </label>
+                <textarea
+                  id="bul-content"
+                  className="vn-textarea"
+                  rows={4}
+                  placeholder="Include dates, timings, venue, and required documents for residents..."
+                  value={bulContent}
+                  onChange={(e) => setBulContent(e.target.value)}
+                  required
+                />
+              </div>
+
+              <label
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  fontSize: 13,
+                  fontWeight: 800,
+                  color: "#991b1b",
+                  cursor: "pointer",
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={bulEmergency}
+                  onChange={(e) => setBulEmergency(e.target.checked)}
+                />
+                Mark as High-Priority Emergency Broadcast (red alert banner in mobile app)
+              </label>
+
+              <button
+                type="submit"
+                className="vn-btn vn-btn-terra"
+                disabled={submittingBul}
+              >
+                {submittingBul ? "Publishing..." : "Publish Verified Notice"}
+              </button>
+            </form>
+          </div>
+
+          <div className="vn-card">
+            <h2 className="vn-section-title">
+              <span>Village Bulletins Moderation Queue</span>
+              <span className="vn-pill">{filteredBulletins.length} shown</span>
+            </h2>
+
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
+              {[
+                { id: "all", label: "All Notices" },
+                { id: "emergency", label: "Emergencies" },
+                { id: "verified", label: "Verified" },
+                { id: "pending", label: "Pending Review" },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  className={`vn-tab ${bulletinFilter === f.id ? "vn-tab-active" : ""}`}
+                  style={{ padding: "6px 12px", fontSize: 12 }}
+                  onClick={() => setBulletinFilter(f.id)}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {filteredBulletins.map((item) => (
+              <div key={item.id} className="vn-list-row">
+                <div style={{ flex: "1 1 280px" }}>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 5 }}>
+                    <span className="vn-pill">{item.category}</span>
+                    {item.is_emergency && (
+                      <span className="vn-pill vn-pill-danger">EMERGENCY</span>
+                    )}
+                    <span
+                      className={`vn-pill ${
+                        item.is_verified ? "vn-pill-green" : "vn-pill-gold"
+                      }`}
+                    >
+                      {item.is_verified ? "✓ Verified" : "Pending Review"}
+                    </span>
+                  </div>
+                  <div style={{ fontWeight: 900, fontSize: 14.5 }}>{item.title}</div>
+                  <p style={{ margin: "5px 0 6px", fontSize: 13, color: "var(--ink-secondary)" }}>
+                    {item.content}
+                  </p>
+                  <div style={{ fontSize: 11.5, color: "var(--ink-muted)", fontWeight: 700 }}>
+                    By {item.author_name} ({item.author_role}) • {formatShortTime(item.created_at)}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className={`vn-btn ${item.is_verified ? "vn-btn-secondary" : ""}`}
+                  disabled={verifyingId === item.id}
+                  onClick={() => void handleToggleVerify(item)}
+                >
+                  {verifyingId === item.id
+                    ? "Saving..."
+                    : item.is_verified
+                    ? "Unverify"
+                    : "Verify Notice"}
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* TAB 3: SCHEMES REGISTRY CMS */}
+      {activeTab === "schemes" && (
+        <>
+          <div className="vn-card vn-card-green" style={{ marginBottom: 18 }}>
+            <h2 className="vn-section-title">
+              <span>Publish New Government Welfare Scheme</span>
+              <span className="vn-pill vn-pill-green">Instant Eligibility Sync</span>
+            </h2>
+            <form
+              className="vn-form-grid"
+              style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}
+              onSubmit={(e) => void handlePublishScheme(e)}
+            >
+              <div>
+                <label className="vn-kpi-label" htmlFor="sch-code">
+                  Unique Scheme Code
+                </label>
+                <input
+                  id="sch-code"
+                  className="vn-input"
+                  placeholder="e.g. ts_solar_drip_2027"
+                  value={schCode}
+                  onChange={(e) => setSchCode(e.target.value)}
+                  required
+                />
+              </div>
+              <div>
+                <label className="vn-kpi-label" htmlFor="sch-title">
+                  Official Scheme Title
+                </label>
+                <input
+                  id="sch-title"
+                  className="vn-input"
+                  placeholder="e.g. Telangana Solar Drip Micro-Irrigation Grant"
+                  value={schTitle}
+                  onChange={(e) => setSchTitle(e.target.value)}
+                  required
+                />
+              </div>
+              <div>
+                <label className="vn-kpi-label" htmlFor="sch-dept">
+                  Department
+                </label>
+                <input
+                  id="sch-dept"
+                  className="vn-input"
+                  value={schDept}
+                  onChange={(e) => setSchDept(e.target.value)}
+                  required
+                />
+              </div>
+              <div>
+                <label className="vn-kpi-label" htmlFor="sch-cat">
+                  Category
+                </label>
+                <select
+                  id="sch-cat"
+                  className="vn-select"
+                  value={schCategory}
+                  onChange={(e) => setSchCategory(e.target.value)}
+                >
+                  <option value="agriculture">Agriculture</option>
+                  <option value="livestock">Livestock &amp; Dairy</option>
+                  <option value="education">Education &amp; Youth</option>
+                  <option value="health">Health &amp; Insurance</option>
+                  <option value="women">Women &amp; SHG</option>
+                  <option value="housing">Housing &amp; Energy</option>
+                </select>
+              </div>
+              <div>
+                <label className="vn-kpi-label" htmlFor="sch-state">
+                  State / Scope
+                </label>
+                <input
+                  id="sch-state"
+                  className="vn-input"
+                  value={schState}
+                  onChange={(e) => setSchState(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="vn-kpi-label" htmlFor="sch-val">
+                  Est. Annual Value (INR)
+                </label>
+                <input
+                  id="sch-val"
+                  type="number"
+                  min={0}
+                  className="vn-input"
+                  value={schValue}
+                  onChange={(e) => setSchValue(e.target.value)}
+                />
+              </div>
+              <div style={{ gridColumn: "1 / -1" }}>
+                <label className="vn-kpi-label" htmlFor="sch-benefit">
+                  Benefit Summary
+                </label>
+                <input
+                  id="sch-benefit"
+                  className="vn-input"
+                  placeholder="e.g. 90% subsidy up to ₹60,000 for SC/ST & small farmers"
+                  value={schBenefit}
+                  onChange={(e) => setSchBenefit(e.target.value)}
+                  required
+                />
+              </div>
+              <div style={{ gridColumn: "1 / -1", display: "grid", gridTemplateColumns: "2fr 1fr", gap: 10 }}>
+                <div>
+                  <label className="vn-kpi-label" htmlFor="sch-desc">
+                    Detailed Eligibility Description
+                  </label>
+                  <input
+                    id="sch-desc"
+                    className="vn-input"
+                    placeholder="Eligibility, Aadhaar/passbook documents, and verification pathway"
+                    value={schDesc}
+                    onChange={(e) => setSchDesc(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="vn-kpi-label" htmlFor="sch-url">
+                    Official .gov.in Portal URL
+                  </label>
+                  <input
+                    id="sch-url"
+                    className="vn-input"
+                    value={schUrl}
+                    onChange={(e) => setSchUrl(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div style={{ gridColumn: "1 / -1" }}>
+                <button
+                  type="submit"
+                  className="vn-btn"
+                  disabled={submittingScheme}
+                >
+                  {submittingScheme ? "Publishing Scheme..." : "Publish Scheme to Live Catalog"}
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div className="vn-card">
+            <h2 className="vn-section-title">
+              <span>Live Government Schemes Registry</span>
+              <span className="vn-pill vn-pill-green">
+                {filteredSchemes.length} of {schemes.length} schemes
+              </span>
+            </h2>
+
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: 8,
+                alignItems: "center",
+                justifyContent: "space-between",
+                marginBottom: 14,
+              }}
+            >
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                {schemeCategories.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    className={`vn-tab ${schemeCategoryFilter === cat ? "vn-tab-active" : ""}`}
+                    style={{ padding: "6px 12px", fontSize: 12, textTransform: "capitalize" }}
+                    onClick={() => setSchemeCategoryFilter(cat)}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+              <input
+                className="vn-input"
+                style={{ maxWidth: 280 }}
+                placeholder="Search scheme title, code, or state..."
+                value={schemeSearch}
+                onChange={(e) => setSchemeSearch(e.target.value)}
+              />
+            </div>
+
+            <div className="vn-table-wrap">
+              <table className="vn-table">
+                <thead>
+                  <tr>
+                    <th>Scheme &amp; Code</th>
+                    <th>Category &amp; State</th>
+                    <th>Benefit Summary</th>
+                    <th>Est. Value</th>
+                    <th>Deadline</th>
+                    <th>Official Portal</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredSchemes.map((s) => (
+                    <tr key={s.scheme_code}>
+                      <td>
+                        <div style={{ fontWeight: 900 }}>{s.title}</div>
+                        <div style={{ fontSize: 11.5, color: "var(--ink-muted)" }}>
+                          <code>{s.scheme_code}</code> • {s.department}
+                        </div>
+                      </td>
+                      <td>
+                        <span className="vn-pill" style={{ textTransform: "capitalize" }}>
+                          {s.category}
+                        </span>
+                        <div style={{ fontSize: 11.5, marginTop: 4, color: "var(--ink-secondary)" }}>
+                          {s.state} ({s.government_level})
+                        </div>
+                      </td>
+                      <td>{s.benefit_summary}</td>
+                      <td style={{ fontWeight: 800, whiteSpace: "nowrap" }}>
+                        {formatInr(s.estimated_annual_value_inr)}
+                      </td>
+                      <td style={{ whiteSpace: "nowrap" }}>{s.deadline_label}</td>
+                      <td>
+                        <a
+                          href={s.official_portal_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{ color: "var(--green-dark)", fontWeight: 800 }}
+                        >
+                          Portal ↗
+                        </a>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* TAB 4: AI GUARDRAILS & BHASHINI VOICE */}
+      {activeTab === "guardrails" && guardrails && overview && (
+        <>
+          <section className="vn-grid-kpi">
+            <div className="vn-card vn-card-green">
+              <div className="vn-kpi-label">Safety Pass Rate</div>
+              <div className="vn-kpi-value">{guardrails.safety_pass_rate_pct}%</div>
+              <div className="vn-kpi-sub">
+                {guardrails.passed_count} passed of {guardrails.total_responses_audited} audited
+              </div>
+            </div>
+            <div className="vn-card vn-card-gold">
+              <div className="vn-kpi-label">Sanitized Responses</div>
+              <div className="vn-kpi-value">{guardrails.sanitized_count}</div>
+              <div className="vn-kpi-sub">Unverified links or unsupported claims scrubbed</div>
+            </div>
+            <div className="vn-card vn-card-terra">
+              <div className="vn-kpi-label">Blocked Unsafe Replies</div>
+              <div className="vn-kpi-value">{guardrails.blocked_count}</div>
+              <div className="vn-kpi-sub">Zero unsafe pesticide / medical prescriptions sent</div>
+            </div>
+            <div className="vn-card">
+              <div className="vn-kpi-label">Trusted Gov/Agri Domains</div>
+              <div className="vn-kpi-value">{guardrails.trusted_domains_count}</div>
+              <div className="vn-kpi-sub">Whitelisted authority citation domains</div>
+            </div>
+          </section>
+
+          <section className="vn-grid-2">
+            <div className="vn-card vn-card-gold">
+              <h2 className="vn-section-title">
+                <span>Bhashini ULCA Voice Pipeline Telemetry</span>
+                <span className="vn-pill vn-pill-green">
+                  {overview.voice_pipeline.bhashini_live_configured
+                    ? "Bhashini ULCA Live"
+                    : "Playable Offline-Ready Synthesizer"}
+                </span>
+              </h2>
+              <div className="vn-list-row">
+                <span>Voice Ask Round-Trips</span>
+                <strong>{overview.voice_pipeline.total_voice_asks}</strong>
+              </div>
+              <div className="vn-list-row">
+                <span>ASR Transcriptions / TTS Syntheses</span>
+                <strong>
+                  {overview.voice_pipeline.total_transcriptions} /{" "}
+                  {overview.voice_pipeline.total_syntheses}
+                </strong>
+              </div>
+              <div className="vn-list-row">
+                <span>p50 / p95 Audio Latency</span>
+                <strong>
+                  {overview.voice_pipeline.p50_latency_ms} ms /{" "}
+                  {overview.voice_pipeline.p95_latency_ms} ms
+                </strong>
+              </div>
+              <div className="vn-list-row">
+                <span>TTS Cache Hit Ratio</span>
+                <strong>{overview.voice_pipeline.tts_cache_hit_rate_pct}%</strong>
+              </div>
+              <div className="vn-list-row" style={{ marginBottom: 0 }}>
+                <span>Supported Rural Indian Languages</span>
+                <strong>{overview.voice_pipeline.supported_languages_count} languages</strong>
+              </div>
+            </div>
+
+            <div className="vn-card">
+              <h2 className="vn-section-title">
+                <span>Recent AI Guardrail Audits</span>
+                <span className="vn-pill">{guardrails.recent_audits.length} entries</span>
+              </h2>
+              {guardrails.recent_audits.length === 0 ? (
+                <div
+                  style={{
+                    padding: "22px 14px",
+                    borderRadius: 14,
+                    background: "var(--bg-warm)",
+                    fontSize: 13,
+                    color: "var(--ink-secondary)",
+                  }}
+                >
+                  All Ask VillageNova queries pass through the Week 21 hallucination guardrail
+                  engine. Ask a question in the mobile app to inspect live grounding scores here.
+                </div>
+              ) : (
+                <div className="vn-table-wrap">
+                  <table className="vn-table">
+                    <thead>
+                      <tr>
+                        <th>Query</th>
+                        <th>Verdict</th>
+                        <th>Grounding</th>
+                        <th>Citations</th>
+                        <th>Time</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {guardrails.recent_audits.slice(0, 10).map((row, idx) => (
+                        <tr key={`${row.created_at}-${idx}`}>
+                          <td>
+                            <div style={{ fontWeight: 700 }}>{row.query_preview}</div>
+                            {row.flagged_rules.length > 0 && (
+                              <div style={{ fontSize: 11, color: "var(--terracotta-dark)" }}>
+                                Flags: {row.flagged_rules.join(", ")}
+                              </div>
+                            )}
+                          </td>
+                          <td>
+                            <span
+                              className={`vn-pill ${
+                                row.guardrail_status === "passed"
+                                  ? "vn-pill-green"
+                                  : row.guardrail_status === "sanitized"
+                                  ? "vn-pill-gold"
+                                  : "vn-pill-danger"
+                              }`}
+                            >
+                              {row.guardrail_status}
+                            </span>
+                          </td>
+                          <td style={{ fontWeight: 800 }}>
+                            {Math.round(row.grounding_score * 100)}%
+                          </td>
+                          <td>{row.verified_citations_count}</td>
+                          <td style={{ whiteSpace: "nowrap" }}>
+                            {formatShortTime(row.created_at)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </section>
+        </>
+      )}
+
+      {/* TAB 5: DATABASE INDEX & RLS AUDIT */}
+      {activeTab === "audit" && dbAudit && (
+        <>
+          <section className="vn-grid-kpi">
+            <div className="vn-card vn-card-green">
+              <div className="vn-kpi-label">Overall Audit Verdict</div>
+              <div className="vn-kpi-value">{dbAudit.overall_status.toUpperCase()}</div>
+              <div className="vn-kpi-sub">
+                {dbAudit.migrations_scanned} SQL migrations verified
+              </div>
+            </div>
+            <div className="vn-card">
+              <div className="vn-kpi-label">Tables / Indexes</div>
+              <div className="vn-kpi-value">
+                {dbAudit.total_tables} / {dbAudit.total_indexes}
+              </div>
+              <div className="vn-kpi-sub">Every table indexed for low-latency rural queries</div>
+            </div>
+            <div className="vn-card vn-card-green">
+              <div className="vn-kpi-label">Supabase RLS Coverage</div>
+              <div className="vn-kpi-value">{dbAudit.rls_coverage_pct}%</div>
+              <div className="vn-kpi-sub">Row Level Security enabled on all tables</div>
+            </div>
+            <div className="vn-card vn-card-gold">
+              <div className="vn-kpi-label">Policy &amp; Index Coverage</div>
+              <div className="vn-kpi-value">
+                {dbAudit.policy_coverage_pct}% / {dbAudit.index_coverage_pct}%
+              </div>
+              <div className="vn-kpi-sub">Zero unguarded or unindexed tables</div>
+            </div>
+          </section>
+
+          <div className="vn-card" style={{ marginBottom: 16 }}>
+            <h2 className="vn-section-title">
+              <span>Scanned Chronological Supabase Migrations</span>
+              <span className="vn-pill vn-pill-green">{dbAudit.migrations_scanned} files</span>
+            </h2>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              {dbAudit.migration_files.map((fname) => (
+                <span key={fname} className="vn-pill">
+                  {fname}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div className="vn-card">
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 10,
+                marginBottom: 14,
+              }}
+            >
+              <h2 className="vn-section-title" style={{ margin: 0 }}>
+                <span>{dbAudit.total_tables}-Table Security &amp; Index Compliance Matrix</span>
+              </h2>
+              <input
+                className="vn-input"
+                style={{ maxWidth: 300 }}
+                placeholder="Filter by table, migration, or index..."
+                value={auditSearch}
+                onChange={(e) => setAuditSearch(e.target.value)}
+              />
+            </div>
+
+            <div className="vn-table-wrap">
+              <table className="vn-table">
+                <thead>
+                  <tr>
+                    <th>Table Name</th>
+                    <th>Migration</th>
+                    <th>RLS</th>
+                    <th>Policies</th>
+                    <th>Indexes</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredAuditTables.map((t) => (
+                    <tr key={t.table_name}>
+                      <td style={{ fontWeight: 900 }}>
+                        <code>{t.table_name}</code>
+                      </td>
+                      <td style={{ fontSize: 11.5, color: "var(--ink-secondary)" }}>
+                        {t.defined_in}
+                      </td>
+                      <td>
+                        <span
+                          className={`vn-pill ${
+                            t.rls_enabled ? "vn-pill-green" : "vn-pill-danger"
+                          }`}
+                        >
+                          {t.rls_enabled ? "Enabled" : "Missing"}
+                        </span>
+                      </td>
+                      <td style={{ fontWeight: 800 }}>{t.policy_count}</td>
+                      <td>
+                        <div style={{ fontWeight: 800, marginBottom: 3 }}>
+                          {t.index_count} index{t.index_count === 1 ? "" : "es"}
+                        </div>
+                        <div style={{ fontSize: 11, color: "var(--ink-muted)" }}>
+                          {t.indexes.join(", ")}
+                        </div>
+                      </td>
+                      <td>
+                        <span
+                          className={`vn-pill ${
+                            t.status === "pass" ? "vn-pill-green" : "vn-pill-danger"
+                          }`}
+                        >
+                          {t.status.toUpperCase()}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

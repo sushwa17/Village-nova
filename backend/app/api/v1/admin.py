@@ -1,14 +1,15 @@
 """
-VillageNova Week 21 Supervisor Admin API Foundation (ready for Week 22 Next.js Admin Portal):
-Live platform telemetry across Offline Sync, AI Guardrails, Bhashini Voice Pipeline,
-Government Schemes, and Gram Panchayat Bulletin Verification & Moderation.
+VillageNova Week 21–22 Supervisor Web Admin Portal APIs:
+Live platform telemetry, Gram Panchayat Bulletin Moderation & Publishing CMS,
+Government Schemes CMS Registry, Semantic Query Cache Controls, AI Guardrail Audits,
+and Database Index + Supabase RLS Security Audits.
 """
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Optional
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from app.agents.guardrails import hallucination_guardrail
@@ -17,6 +18,7 @@ from app.core.security import AuthenticatedResident, get_current_user
 from app.schemas.common import APIResponse
 from app.services.bhashini_voice import bhashini_voice_service
 from app.services.cache import semantic_cache
+from app.services.db_audit import run_migration_index_and_rls_audit
 from app.services.schemes import SCHEMES_CATALOG
 from app.services.sync import offline_sync_service
 
@@ -40,6 +42,55 @@ class BulletinVerifyResponse(BaseModel):
     verified_at: datetime
 
 
+class AdminBulletinCreateRequest(BaseModel):
+    title: str = Field(..., min_length=4, max_length=200)
+    content: str = Field(..., min_length=10, max_length=2000)
+    category: str = Field(default="panchayat", max_length=40)
+    is_emergency: bool = False
+    author_name: str = Field(default="Mandal Supervisor Desk", max_length=120)
+    author_role: str = Field(default="Verified District Supervisor", max_length=120)
+    village_id: str = Field(default="3fa85f64-5717-4562-b3fc-2c963f66afa6")
+
+
+class AdminSchemeCreateRequest(BaseModel):
+    scheme_code: str = Field(..., min_length=3, max_length=64)
+    title: str = Field(..., min_length=4, max_length=200)
+    department: str = Field(..., min_length=3, max_length=160)
+    category: str = Field(default="agriculture", max_length=40)
+    government_level: str = Field(default="state", max_length=20)
+    state: str = Field(default="Telangana", max_length=60)
+    benefit_summary: str = Field(..., min_length=5, max_length=240)
+    estimated_annual_value_inr: int = Field(default=10000, ge=0, le=5000000)
+    description: str = Field(..., min_length=10, max_length=1000)
+    target_roles: List[str] = Field(default_factory=lambda: ["farmer"])
+    required_documents: List[str] = Field(
+        default_factory=lambda: ["Aadhaar Card", "Bank Passbook", "Income / Land Proof"]
+    )
+    official_portal_url: str = Field(default="https://telangana.gov.in")
+    deadline_label: str = Field(default="31 Mar 2027")
+
+
+def _record_admin_action(
+    action_type: str,
+    target_entity_id: str,
+    supervisor_id: str,
+    notes: Optional[str] = None,
+) -> Dict[str, Any]:
+    now = datetime.now(timezone.utc)
+    record = {
+        "audit_id": f"aud_{uuid.uuid4().hex[:10]}",
+        "action_type": action_type,
+        "target_entity_id": target_entity_id,
+        "supervisor_id": supervisor_id,
+        "notes": notes,
+        "created_at": now.isoformat(),
+    }
+    _ADMIN_AUDIT_LOG.insert(0, record)
+    if len(_ADMIN_AUDIT_LOG) > 100:
+        del _ADMIN_AUDIT_LOG[100:]
+    return record
+
+
 @router.get("/overview", response_model=APIResponse[Dict[str, Any]])
 async def get_admin_overview(
     current_user: AuthenticatedResident = Depends(get_current_user),
@@ -47,12 +98,13 @@ async def get_admin_overview(
     """
     Aggregated Supervisor Dashboard Telemetry (Week 21–22):
     Combines offline sync volume, Bhashini voice latency, AI hallucination guardrail pass rates,
-    semantic cache hit ratios, scheme catalog coverage, and bulletin moderation counts.
+    semantic cache hit ratios, scheme catalog coverage, bulletin moderation, and DB index health.
     """
     voice_stats = bhashini_voice_service.get_telemetry().model_dump(mode="json")
     sync_stats = offline_sync_service.get_admin_stats()
     guardrail_stats = hallucination_guardrail.get_audit_report()
     cache_stats = semantic_cache.get_stats()
+    db_audit = run_migration_index_and_rls_audit()
 
     verified_bulletins = sum(1 for b in _DEMO_BULLETINS if b.get("is_verified"))
     emergency_bulletins = sum(1 for b in _DEMO_BULLETINS if b.get("is_emergency"))
@@ -79,7 +131,14 @@ async def get_admin_overview(
                 "safety_pass_rate_pct": guardrail_stats["safety_pass_rate_pct"],
             },
             "semantic_cache": cache_stats,
-            "recent_admin_actions": _ADMIN_AUDIT_LOG[:10],
+            "db_index_audit_summary": {
+                "total_tables": db_audit["total_tables"],
+                "total_indexes": db_audit["total_indexes"],
+                "rls_coverage_pct": db_audit["rls_coverage_pct"],
+                "index_coverage_pct": db_audit["index_coverage_pct"],
+                "overall_status": db_audit["overall_status"],
+            },
+            "recent_admin_actions": _ADMIN_AUDIT_LOG[:15],
         }
     )
 
@@ -90,6 +149,71 @@ async def get_ai_guardrail_audits(
 ):
     """Returns detailed AI hallucination guardrail telemetry and recent audited responses."""
     return APIResponse(data=hallucination_guardrail.get_audit_report())
+
+
+@router.get("/bulletins", response_model=APIResponse[List[Dict[str, Any]]])
+async def list_admin_bulletins(
+    category: Optional[str] = Query(default=None),
+    current_user: AuthenticatedResident = Depends(get_current_user),
+):
+    """Lists all community and Gram Panchayat notices for Supervisor moderation."""
+    rows: List[Dict[str, Any]] = []
+    for b in _DEMO_BULLETINS:
+        if category and category.lower() != "all":
+            if str(b.get("category", "")).lower() != category.lower():
+                continue
+        created = b.get("created_at")
+        rows.append(
+            {
+                "id": str(b.get("id")),
+                "village_id": str(b.get("village_id", "")),
+                "title": str(b.get("title", "")),
+                "content": str(b.get("content", "")),
+                "category": str(b.get("category", "panchayat")),
+                "is_emergency": bool(b.get("is_emergency", False)),
+                "is_verified": bool(b.get("is_verified", False)),
+                "author_name": str(b.get("author_name", "Gram Panchayat")),
+                "author_role": str(b.get("author_role", "Officer")),
+                "created_at": created.isoformat() if isinstance(created, datetime) else str(created),
+            }
+        )
+    return APIResponse(data=rows)
+
+
+@router.post("/bulletins", response_model=APIResponse[Dict[str, Any]], status_code=status.HTTP_201_CREATED)
+async def publish_admin_bulletin(
+    payload: AdminBulletinCreateRequest,
+    current_user: AuthenticatedResident = Depends(get_current_user),
+):
+    """Publishes an official Supervisor-verified notice or emergency broadcast into My Village."""
+    now = datetime.now(timezone.utc)
+    bul_id = f"bul_sup_{uuid.uuid4().hex[:8]}"
+    new_entry = {
+        "id": bul_id,
+        "village_id": payload.village_id,
+        "title": payload.title.strip(),
+        "content": payload.content.strip(),
+        "category": payload.category.strip().lower(),
+        "is_emergency": bool(payload.is_emergency),
+        "author_name": payload.author_name.strip(),
+        "author_role": payload.author_role.strip(),
+        "is_verified": True,
+        "created_at": now,
+    }
+    _DEMO_BULLETINS.insert(0, new_entry)
+    audit = _record_admin_action(
+        action_type="publish_bulletin",
+        target_entity_id=bul_id,
+        supervisor_id=str(current_user.user_id),
+        notes=f"Published {'EMERGENCY ' if payload.is_emergency else ''}notice: {payload.title.strip()}",
+    )
+    return APIResponse(
+        data={
+            **new_entry,
+            "created_at": now.isoformat(),
+            "audit_id": audit["audit_id"],
+        }
+    )
 
 
 @router.post("/bulletins/{bulletin_id}/verify", response_model=APIResponse[BulletinVerifyResponse])
@@ -108,21 +232,16 @@ async def verify_village_bulletin(
 
     target["is_verified"] = bool(payload.verified)
     now = datetime.now(timezone.utc)
-    audit_id = f"aud_{uuid.uuid4().hex[:10]}"
-    record = {
-        "audit_id": audit_id,
-        "action_type": "verify_bulletin",
-        "target_entity_id": bulletin_id,
-        "supervisor_id": str(current_user.user_id),
-        "verified": bool(payload.verified),
-        "notes": payload.supervisor_notes,
-        "created_at": now.isoformat(),
-    }
-    _ADMIN_AUDIT_LOG.insert(0, record)
+    audit = _record_admin_action(
+        action_type="verify_bulletin",
+        target_entity_id=bulletin_id,
+        supervisor_id=str(current_user.user_id),
+        notes=payload.supervisor_notes,
+    )
 
     return APIResponse(
         data=BulletinVerifyResponse(
-            audit_id=audit_id,
+            audit_id=audit["audit_id"],
             bulletin_id=bulletin_id,
             title=str(target.get("title", "Village Notice")),
             is_verified=bool(payload.verified),
@@ -131,3 +250,117 @@ async def verify_village_bulletin(
             verified_at=now,
         )
     )
+
+
+@router.get("/schemes", response_model=APIResponse[List[Dict[str, Any]]])
+async def list_admin_schemes(
+    category: Optional[str] = Query(default=None),
+    current_user: AuthenticatedResident = Depends(get_current_user),
+):
+    """Returns the Government Schemes CMS catalog for supervisor management."""
+    items: List[Dict[str, Any]] = []
+    for s in SCHEMES_CATALOG:
+        if category and category.lower() != "all":
+            if str(s.get("category", "")).lower() != category.lower():
+                continue
+        items.append(
+            {
+                "scheme_code": s["scheme_code"],
+                "title": s["title"],
+                "department": s["department"],
+                "category": s["category"],
+                "government_level": s["government_level"],
+                "state": s["state"],
+                "benefit_summary": s["benefit_summary"],
+                "estimated_annual_value_inr": s["estimated_annual_value_inr"],
+                "target_roles": s["target_roles"],
+                "deadline_label": s.get("deadline_label", "Open"),
+                "official_portal_url": s["official_portal_url"],
+            }
+        )
+    return APIResponse(data=items)
+
+
+@router.post("/schemes", response_model=APIResponse[Dict[str, Any]], status_code=status.HTTP_201_CREATED)
+async def create_admin_scheme(
+    payload: AdminSchemeCreateRequest,
+    current_user: AuthenticatedResident = Depends(get_current_user),
+):
+    """Publishes a new verified government scheme into the live VillageNova Schemes CMS."""
+    code = payload.scheme_code.strip().lower().replace(" ", "_")
+    if any(s["scheme_code"] == code for s in SCHEMES_CATALOG):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Scheme code '{code}' already exists in catalog.",
+        )
+
+    new_scheme: Dict[str, Any] = {
+        "scheme_code": code,
+        "title": payload.title.strip(),
+        "department": payload.department.strip(),
+        "category": payload.category.strip().lower(),
+        "government_level": payload.government_level.strip().lower(),
+        "state": payload.state.strip(),
+        "benefit_summary": payload.benefit_summary.strip(),
+        "estimated_annual_value_inr": int(payload.estimated_annual_value_inr),
+        "application_mode": "MeeSeva / CSC / Official Portal",
+        "description": payload.description.strip(),
+        "target_roles": payload.target_roles or ["farmer"],
+        "eligibility_criteria": {
+            "required_roles": payload.target_roles or ["farmer"],
+        },
+        "required_documents": payload.required_documents,
+        "official_portal_url": payload.official_portal_url.strip(),
+        "deadline": date(2027, 3, 31),
+        "deadline_label": payload.deadline_label.strip(),
+    }
+    SCHEMES_CATALOG.append(new_scheme)
+    audit = _record_admin_action(
+        action_type="publish_scheme",
+        target_entity_id=code,
+        supervisor_id=str(current_user.user_id),
+        notes=f"Published scheme '{payload.title.strip()}' ({payload.benefit_summary.strip()})",
+    )
+    return APIResponse(
+        data={
+            "scheme_code": code,
+            "title": new_scheme["title"],
+            "category": new_scheme["category"],
+            "total_catalog_count": len(SCHEMES_CATALOG),
+            "audit_id": audit["audit_id"],
+        }
+    )
+
+
+@router.post("/cache/flush", response_model=APIResponse[Dict[str, Any]])
+async def flush_semantic_query_cache(
+    current_user: AuthenticatedResident = Depends(get_current_user),
+):
+    """Clears the Ask VillageNova semantic response cache after CMS or advisory updates."""
+    before = semantic_cache.get_stats()
+    flushed = int(before.get("total_entries", 0))
+    semantic_cache.clear()
+    audit = _record_admin_action(
+        action_type="flush_semantic_cache",
+        target_entity_id="semantic_cache",
+        supervisor_id=str(current_user.user_id),
+        notes=f"Cleared {flushed} cached semantic response(s).",
+    )
+    return APIResponse(
+        data={
+            "flushed_entries": flushed,
+            "audit_id": audit["audit_id"],
+            "cache_stats_after": semantic_cache.get_stats(),
+        }
+    )
+
+
+@router.get("/db-index-audit", response_model=APIResponse[Dict[str, Any]])
+async def get_database_index_and_rls_audit(
+    current_user: AuthenticatedResident = Depends(get_current_user),
+):
+    """
+    Runs the Week 22 Database Index & Row Level Security (RLS) Audit across all
+    Supabase SQL migrations and reports per-table index & security compliance.
+    """
+    return APIResponse(data=run_migration_index_and_rls_audit())
