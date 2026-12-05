@@ -3,8 +3,22 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class ApiClient {
-  static String get baseUrl =>
-      kIsWeb ? 'http://127.0.0.1:8000/v1' : 'http://10.0.2.2:8000/v1';
+  static const String _envApiBaseUrl = String.fromEnvironment('API_BASE_URL');
+
+  static String get baseUrl {
+    if (_envApiBaseUrl.isNotEmpty) {
+      return _envApiBaseUrl;
+    }
+    if (kIsWeb) {
+      final host = Uri.base.host.toLowerCase();
+      if (host == 'localhost' || host == '127.0.0.1' || host.isEmpty) {
+        return 'http://127.0.0.1:8000/v1';
+      }
+      // Production HTTPS (e.g. Vercel unified deployment): same-origin /v1
+      return '${Uri.base.origin}/v1';
+    }
+    return 'http://10.0.2.2:8000/v1';
+  }
 
   late final Dio dio;
 

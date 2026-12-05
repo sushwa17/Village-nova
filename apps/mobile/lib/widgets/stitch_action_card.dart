@@ -63,21 +63,24 @@ class StitchActionCard extends StatelessWidget {
                   children: [
                     if (icon != null) ...[
                       ExcludeSemantics(
-                        child: Container(
+                        child: SizedBox(
                           width: 36,
                           height: 36,
-                          decoration: BoxDecoration(
-                            color: isCompleted
-                                ? StitchTokens.slate200
-                                : StitchTokens.slate100,
-                            borderRadius: BorderRadius.circular(StitchTokens.radiusSm),
-                            border: Border.all(color: StitchTokens.slate200),
-                          ),
-                          alignment: Alignment.center,
-                          child: MediaQuery.withNoTextScaling(
-                            child: Text(
-                              icon!,
-                              style: const TextStyle(fontSize: 18),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: isCompleted
+                                  ? StitchTokens.slate200
+                                  : StitchTokens.slate100,
+                              borderRadius: BorderRadius.circular(StitchTokens.radiusSm),
+                              border: Border.all(color: StitchTokens.slate200),
+                            ),
+                            child: Center(
+                              child: MediaQuery.withNoTextScaling(
+                                child: Text(
+                                  icon!,
+                                  style: const TextStyle(fontSize: 18),
+                                ),
+                              ),
                             ),
                           ),
                         ),

@@ -61,6 +61,7 @@ ios/Flutter/flutter_assets/
 node_modules/
 .next/
 out/
+/public/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

@@ -411,7 +411,13 @@ export function SupervisorDashboard() {
             </span>
           )}
           <a
-            href="http://127.0.0.1:8080"
+            href={
+              typeof window !== "undefined" &&
+              window.location.hostname !== "localhost" &&
+              window.location.hostname !== "127.0.0.1"
+                ? "/"
+                : "http://127.0.0.1:8080"
+            }
             target="_blank"
             rel="noreferrer"
             className="vn-btn vn-btn-secondary"

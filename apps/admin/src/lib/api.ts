@@ -1,3 +1,16 @@
+export function getApiBase(): string {
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL;
+  }
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname.toLowerCase();
+    if (host !== "localhost" && host !== "127.0.0.1") {
+      return `${window.location.origin}/v1`;
+    }
+  }
+  return "http://127.0.0.1:8000/v1";
+}
+
 export const API_BASE =
   process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000/v1";
 
@@ -352,7 +365,7 @@ export interface ProductionLaunchReport {
 }
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetch(`${getApiBase()}${path}`, {
     ...init,
     headers: {
       ...AUTH_HEADERS,
