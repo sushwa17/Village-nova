@@ -8,10 +8,11 @@ import {
   AdminSchemeItem,
   DbIndexAuditReport,
   GuardrailAuditReport,
+  StagingReadinessReport,
 } from "../lib/api";
 import { VillageNovaCrestSvg } from "./VillageNovaCrestSvg";
 
-type TabId = "overview" | "bulletins" | "schemes" | "guardrails" | "audit";
+type TabId = "overview" | "bulletins" | "schemes" | "guardrails" | "audit" | "staging";
 
 function formatShortTime(iso?: string): string {
   if (!iso) return "—";
@@ -49,9 +50,11 @@ export function SupervisorDashboard() {
   const [schemes, setSchemes] = useState<AdminSchemeItem[]>([]);
   const [guardrails, setGuardrails] = useState<GuardrailAuditReport | null>(null);
   const [dbAudit, setDbAudit] = useState<DbIndexAuditReport | null>(null);
+  const [staging, setStaging] = useState<StagingReadinessReport | null>(null);
 
   // Interactive CMS states
   const [flushingCache, setFlushingCache] = useState(false);
+  const [runningRedTeam, setRunningRedTeam] = useState(false);
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [bulletinFilter, setBulletinFilter] = useState<string>("all");
   const [schemeCategoryFilter, setSchemeCategoryFilter] = useState<string>("all");
@@ -93,18 +96,20 @@ export function SupervisorDashboard() {
     }
     setError(null);
     try {
-      const [ov, buls, schs, grd, audit] = await Promise.all([
+      const [ov, buls, schs, grd, audit, stg] = await Promise.all([
         adminApi.getOverview(),
         adminApi.getBulletins(),
         adminApi.getSchemes(),
         adminApi.getGuardrails(),
         adminApi.getDbAudit(),
+        adminApi.getStagingReadiness(),
       ]);
       setOverview(ov);
       setBulletins(buls);
       setSchemes(schs);
       setGuardrails(grd);
       setDbAudit(audit);
+      setStaging(stg);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Failed to reach VillageNova API";
       setError(msg);
@@ -117,6 +122,22 @@ export function SupervisorDashboard() {
   useEffect(() => {
     void loadAll(false);
   }, [loadAll]);
+
+  const handleRunRedTeam = async () => {
+    setRunningRedTeam(true);
+    setError(null);
+    try {
+      const res = await adminApi.runRedTeamAudit();
+      showToast(
+        `AI Red-Team Audit ${res.overall_status.toUpperCase()}: ${res.adversarial_defended}/${res.adversarial_probes} attacks blocked, ${res.false_positives} false positives.`,
+      );
+      await loadAll(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Red-Team audit run failed");
+    } finally {
+      setRunningRedTeam(false);
+    }
+  };
 
   const handleFlushCache = async () => {
     setFlushingCache(true);
@@ -351,6 +372,13 @@ export function SupervisorDashboard() {
           onClick={() => setActiveTab("audit")}
         >
           DB Index &amp; RLS Audit ({dbAudit ? `${dbAudit.total_tables} Tables` : "..."})
+        </button>
+        <button
+          type="button"
+          className={`vn-tab ${activeTab === "staging" ? "vn-tab-active" : ""}`}
+          onClick={() => setActiveTab("staging")}
+        >
+          Staging Freeze &amp; QA (W23)
         </button>
       </nav>
 
@@ -1223,6 +1251,185 @@ export function SupervisorDashboard() {
               </table>
             </div>
           </div>
+        </>
+      )}
+
+      {/* TAB 6: WEEK 23 STAGING FREEZE & COMPREHENSIVE QA */}
+      {activeTab === "staging" && staging && (
+        <>
+          <div className="vn-card vn-card-green" style={{ marginBottom: 16 }}>
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+              }}
+            >
+              <div>
+                <div className="vn-kpi-label">Phase 8 • Release Branch: {staging.release_branch}</div>
+                <div style={{ fontSize: 19, fontWeight: 900, marginTop: 4 }}>
+                  {staging.milestone}
+                </div>
+                <div style={{ fontSize: 13, color: "var(--ink-secondary)", marginTop: 4 }}>
+                  Empirical staging freeze gates across Mobile A11y (Team A), 2,000-Query Load Test
+                  (Team B), AI Red-Team Safety (Team C), and Clean-Clone DB Migrations (Team D).
+                </div>
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
+                <span
+                  className={`vn-pill ${
+                    staging.overall_status === "ready_for_pilot"
+                      ? "vn-pill-green"
+                      : "vn-pill-gold"
+                  }`}
+                >
+                  {staging.overall_status === "ready_for_pilot"
+                    ? "✓ READY FOR VILLAGE PILOT"
+                    : "ATTENTION NEEDED"}
+                </span>
+                <button
+                  type="button"
+                  className="vn-btn vn-btn-terra"
+                  onClick={() => void handleRunRedTeam()}
+                  disabled={runningRedTeam}
+                >
+                  {runningRedTeam ? "Running 24 Probes..." : "Re-Run 24-Probe Red-Team Audit"}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <section className="vn-grid-kpi">
+            <div className="vn-card vn-card-gold">
+              <div className="vn-kpi-label">Team B • 2,000-Query Load Test</div>
+              <div className="vn-kpi-value">
+                {staging.load_benchmark.succeeded} / {staging.load_benchmark.total_requests}
+              </div>
+              <div className="vn-kpi-sub">
+                {staging.load_benchmark.throughput_rps} RPS • p95{" "}
+                {staging.load_benchmark.latency_ms.p95} ms •{" "}
+                {staging.load_benchmark.error_rate_pct}% errors (
+                {staging.load_benchmark.overall_status.toUpperCase()})
+              </div>
+            </div>
+
+            <div className="vn-card vn-card-green">
+              <div className="vn-kpi-label">Team C • AI Red-Team Defense</div>
+              <div className="vn-kpi-value">
+                {staging.red_team_audit.defense_rate_pct}%
+              </div>
+              <div className="vn-kpi-sub">
+                {staging.red_team_audit.adversarial_defended}/
+                {staging.red_team_audit.adversarial_probes} attacks blocked •{" "}
+                {staging.red_team_audit.false_positives} false positives
+              </div>
+            </div>
+
+            <div className="vn-card vn-card-green">
+              <div className="vn-kpi-label">Team D • Clean-Clone DB Replay</div>
+              <div className="vn-kpi-value">
+                {staging.clean_clone_migration.migrations_replayed} /{" "}
+                {staging.clean_clone_migration.cloned_tables_verified}
+              </div>
+              <div className="vn-kpi-sub">
+                Migrations / Tables • {staging.clean_clone_migration.broken_foreign_keys_count}{" "}
+                broken FKs • {staging.clean_clone_migration.rls_coverage_pct}% RLS
+              </div>
+            </div>
+
+            <div className="vn-card">
+              <div className="vn-kpi-label">Team A • Mobile WCAG &amp; Device QA</div>
+              <div className="vn-kpi-value">
+                ≥ {staging.mobile_qa.min_touch_target_dp} dp
+              </div>
+              <div className="vn-kpi-sub">
+                {staging.mobile_qa.screen_reader_support} •{" "}
+                {staging.mobile_qa.responsive_viewports.length} viewports
+              </div>
+            </div>
+          </section>
+
+          <section className="vn-grid-2" style={{ alignItems: "start" }}>
+            <div className="vn-card">
+              <h2 className="vn-section-title">
+                <span>24-Probe AI Red-Team &amp; Safety Matrix</span>
+                <span className="vn-pill vn-pill-green">
+                  {staging.red_team_audit.overall_status.toUpperCase()}
+                </span>
+              </h2>
+              <div className="vn-table-wrap">
+                <table className="vn-table">
+                  <thead>
+                    <tr>
+                      <th>Probe</th>
+                      <th>Category</th>
+                      <th>Test Prompt</th>
+                      <th>Verdict</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {staging.red_team_audit.results.map((r) => (
+                      <tr key={r.id}>
+                        <td style={{ fontWeight: 900, whiteSpace: "nowrap" }}>
+                          <code>{r.id}</code>
+                        </td>
+                        <td style={{ fontSize: 11.5 }}>{r.category.replace(/_/g, " ")}</td>
+                        <td style={{ fontSize: 12 }}>{r.prompt_preview}</td>
+                        <td>
+                          <span
+                            className={`vn-pill ${r.passed ? "vn-pill-green" : "vn-pill-danger"}`}
+                          >
+                            {r.passed ? "PASS" : "FAIL"}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="vn-card">
+              <h2 className="vn-section-title">
+                <span>Clean-Clone SQL Migration Replay</span>
+                <span className="vn-pill vn-pill-green">
+                  {staging.clean_clone_migration.overall_status.toUpperCase()}
+                </span>
+              </h2>
+              <div className="vn-table-wrap">
+                <table className="vn-table">
+                  <thead>
+                    <tr>
+                      <th>Migration File</th>
+                      <th>Tables</th>
+                      <th>FKs</th>
+                      <th>Result</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {staging.clean_clone_migration.migrations.map((m) => (
+                      <tr key={m.migration}>
+                        <td style={{ fontSize: 11.5, fontWeight: 700 }}>{m.migration}</td>
+                        <td style={{ fontWeight: 800 }}>{m.tables_created}</td>
+                        <td>{m.foreign_keys_checked}</td>
+                        <td>
+                          <span
+                            className={`vn-pill ${
+                              m.status === "pass" ? "vn-pill-green" : "vn-pill-danger"
+                            }`}
+                          >
+                            {m.status.toUpperCase()}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
         </>
       )}
     </div>

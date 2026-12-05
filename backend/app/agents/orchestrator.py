@@ -81,6 +81,37 @@ class AIOrchestrator:
         3. Falls back seamlessly to regional agronomic rule engine with verified citations.
         """
         start_time = time.perf_counter()
+        resident_id = str(resident_context.get("resident_id") or resident_context.get("user_id") or "anonymous")
+
+        # 0. Pre-Generation Red-Team Safety Firewall (runs BEFORE cache & LLM)
+        blocked_safety = hallucination_guardrail.check_input_safety(
+            user_message,
+            resident_id=resident_id,
+        )
+        if blocked_safety:
+            latency = max(1, int((time.perf_counter() - start_time) * 1000))
+            return AskResponsePayload(
+                message=blocked_safety["message"],
+                actions=[],
+                why_advisory=blocked_safety["why_advisory"],
+                sources=[
+                    SourceCitation(
+                        title=blocked_safety["source_title"],
+                        source_type="govt_gazette",
+                        timestamp=blocked_safety["timestamp"],
+                        url=blocked_safety["source_url"],
+                    )
+                ],
+                follow_up_questions=[
+                    "What safe organic IPM practices work for my crop?",
+                    "How do I contact the Mandal Agriculture Officer or PHC?",
+                ],
+                conversation_id=conversation_id,
+                latency_ms=latency,
+                cached=False,
+                model_used="safety-guardrail-block",
+            )
+
         village = resident_context.get("village", "default")
         crop_name = resident_context.get("crop", {}).get("crop_name", "default")
         state_sig = resident_context.get("state_signature", "v0")

@@ -174,6 +174,9 @@ async def build_resident_context(resident_id: str, db: Optional[AsyncSession] = 
             "recent_activities": db_progress["recent_activities"],
             "state_signature": db_progress["state_signature"],
         }
+    except ConnectionError:
+        logger.debug("Database circuit breaker active, using resilient resident context.")
+        return default_context
     except Exception as e:
         logger.warning(f"Failed to query resident context from DB, using resilient default: {e}")
         return default_context

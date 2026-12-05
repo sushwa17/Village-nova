@@ -1,0 +1,34 @@
+{
+  "executed_at": "2026-12-05T07:10:08.864223+00:00",
+  "total_requests": 2000,
+  "max_concurrency": 100,
+  "succeeded": 2000,
+  "failed": 0,
+  "error_rate_pct": 0.0,
+  "duration_seconds": 7.45,
+  "throughput_rps": 268.4,
+  "latency_ms": {
+    "min": 0.2,
+    "p50": 238.9,
+    "p95": 429.67,
+    "p99": 675.4,
+    "max": 1642.9
+  },
+  "endpoint_mix": {
+    "POST /v1/ask": 800,
+    "GET /v1/home": 400,
+    "GET /v1/schemes/recommended": 300,
+    "GET /v1/village/updates": 300,
+    "GET /v1/health": 200
+  },
+  "status_codes": {
+    "200": 2000
+  },
+  "slo_targets": {
+    "min_requests": 2000,
+    "max_error_rate_pct": 1.0,
+    "max_p95_latency_ms": 500.0
+  },
+  "overall_status": "pass",
+  "sample_errors": []
+}

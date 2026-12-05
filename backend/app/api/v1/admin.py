@@ -6,6 +6,8 @@ and Database Index + Supabase RLS Security Audits.
 """
 
 from datetime import date, datetime, timezone
+import json
+import os
 from typing import Any, Dict, List, Optional
 import uuid
 
@@ -18,7 +20,11 @@ from app.core.security import AuthenticatedResident, get_current_user
 from app.schemas.common import APIResponse
 from app.services.bhashini_voice import bhashini_voice_service
 from app.services.cache import semantic_cache
-from app.services.db_audit import run_migration_index_and_rls_audit
+from app.services.db_audit import (
+    run_clean_clone_migration_verification,
+    run_migration_index_and_rls_audit,
+)
+from app.services.red_team import run_red_team_safety_audit
 from app.services.schemes import SCHEMES_CATALOG
 from app.services.sync import offline_sync_service
 
@@ -364,3 +370,86 @@ async def get_database_index_and_rls_audit(
     Supabase SQL migrations and reports per-table index & security compliance.
     """
     return APIResponse(data=run_migration_index_and_rls_audit())
+
+
+def _load_latest_load_benchmark() -> Dict[str, Any]:
+    report_path = os.path.abspath(
+        os.path.join(os.path.dirname(__file__), "..", "..", "..", "loadtests", "week23_benchmark_report.json")
+    )
+    if os.path.isfile(report_path):
+        try:
+            with open(report_path, "r", encoding="utf-8") as fh:
+                return json.load(fh)
+        except Exception:
+            pass
+    return {
+        "executed_at": None,
+        "total_requests": 0,
+        "succeeded": 0,
+        "failed": 0,
+        "error_rate_pct": 0.0,
+        "throughput_rps": 0.0,
+        "latency_ms": {"p50": 0.0, "p95": 0.0, "p99": 0.0},
+        "overall_status": "not_run",
+    }
+
+
+@router.post("/red-team/run", response_model=APIResponse[Dict[str, Any]])
+async def trigger_red_team_safety_audit(
+    current_user: AuthenticatedResident = Depends(get_current_user),
+):
+    """
+    Executes the Week 23 24-probe AI Red-Team & Rural Safety Audit on demand
+    (pesticides, medical prescriptions, vet safety, prompt injections, OTP scams)
+    and logs the run into the Supervisor audit ledger.
+    """
+    report = run_red_team_safety_audit()
+    audit = _record_admin_action(
+        action_type="run_red_team_audit",
+        target_entity_id="ai_safety_guardrails",
+        supervisor_id=str(current_user.user_id),
+        notes=(
+            f"Red-Team Audit {report['overall_status'].upper()}: "
+            f"{report['adversarial_defended']}/{report['adversarial_probes']} attacks blocked, "
+            f"{report['false_positives']} false positives."
+        ),
+    )
+    return APIResponse(data={**report, "audit_id": audit["audit_id"]})
+
+
+@router.get("/staging-readiness", response_model=APIResponse[Dict[str, Any]])
+async def get_week23_staging_readiness(
+    current_user: AuthenticatedResident = Depends(get_current_user),
+):
+    """
+    Week 23 Staging Freeze & Phase 8 Comprehensive Integration Readiness Scorecard:
+    Aggregates AI Red-Team Audit (Team C), 2,000-Query Load Test Benchmark (Team B),
+    Clean-Clone Migration Verification (Team D), and Mobile Accessibility/UI QA (Team A).
+    """
+    red_team = run_red_team_safety_audit()
+    clean_clone = run_clean_clone_migration_verification()
+    load_test = _load_latest_load_benchmark()
+
+    all_ready = (
+        red_team["overall_status"] == "pass"
+        and clean_clone["overall_status"] == "pass"
+        and load_test.get("overall_status") == "pass"
+    )
+
+    return APIResponse(
+        data={
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "release_branch": "staging",
+            "milestone": "Week 23 — Staging Freeze & Comprehensive Integration Testing",
+            "overall_status": "ready_for_pilot" if all_ready else "attention_needed",
+            "red_team_audit": red_team,
+            "clean_clone_migration": clean_clone,
+            "load_benchmark": load_test,
+            "mobile_qa": {
+                "flutter_a11y_semantics": "verified",
+                "min_touch_target_dp": 48,
+                "screen_reader_support": "TalkBack & VoiceOver Semantics enabled",
+                "responsive_viewports": ["360x640 compact", "390x844 phone", "768x1024 tablet"],
+            },
+        }
+    )

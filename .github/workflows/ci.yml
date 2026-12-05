@@ -8,7 +8,7 @@ on:
 
 jobs:
   backend-test:
-    name: Backend Lint & Unit Tests
+    name: Backend Lint, Red-Team & Unit Tests
     runs-on: ubuntu-latest
 
     steps:
@@ -31,13 +31,13 @@ jobs:
           cd backend
           ruff check .
 
-      - name: Run Pytest
+      - name: Run Pytest (Integration, Red-Team & Clean-Clone DB Audit)
         run: |
           cd backend
           pytest tests/
 
   mobile-analysis:
-    name: Mobile Flutter Static Analysis
+    name: Mobile Flutter Static Analysis & Accessibility Tests
     runs-on: ubuntu-latest
 
     steps:
@@ -59,3 +59,32 @@ jobs:
         run: |
           cd apps/mobile
           flutter analyze
+
+      - name: Run Flutter UI & Accessibility Widget Tests
+        run: |
+          cd apps/mobile
+          flutter test
+
+  admin-portal-build:
+    name: Supervisor Web Admin Portal Typecheck & Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Admin Dependencies
+        run: |
+          cd apps/admin
+          npm ci --no-audit --no-fund
+
+      - name: Build & Typecheck Next.js Admin Portal
+        run: |
+          cd apps/admin
+          npm run build
+          npm run typecheck

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:villagenova/core/theme/app_colors.dart';
 
-/// Real Interactive 3D Perspective & Tactile Clay-Bevel Card.
-/// - Tilts subtly in 3D space on pointer hover (Matrix4 perspective).
-/// - Physically depresses into its sculpted 3D bottom lip on tap.
+/// Real Interactive 3D Perspective & Tactile Clay-Bevel Card (Week 23 Accessibility Hardened).
+/// - Tilts subtly in 3D space on pointer hover (honors OS Reduce Motion).
+/// - Fires `onTap` natively so TalkBack, VoiceOver, and keyboard switch users can activate it.
 /// - Uses warm multi-layered ambient ground shadows & top rim specular highlight.
 class Depth3DCard extends StatefulWidget {
   final Widget child;
@@ -16,6 +16,7 @@ class Depth3DCard extends StatefulWidget {
   final double borderRadius;
   final double lipDepth;
   final bool enableHoverTilt;
+  final String? semanticLabel;
 
   const Depth3DCard({
     super.key,
@@ -29,6 +30,7 @@ class Depth3DCard extends StatefulWidget {
     this.borderRadius = 20.0,
     this.lipDepth = 4.0,
     this.enableHoverTilt = true,
+    this.semanticLabel,
   });
 
   @override
@@ -38,11 +40,16 @@ class Depth3DCard extends StatefulWidget {
 class _Depth3DCardState extends State<Depth3DCard> {
   bool _isPressed = false;
   bool _isHovered = false;
+  bool _isFocused = false;
   double _tiltX = 0.0;
   double _tiltY = 0.0;
 
-  void _updateHoverTilt(PointerEvent event, BoxConstraints constraints) {
-    if (!widget.enableHoverTilt) return;
+  void _updateHoverTilt(
+    PointerEvent event,
+    BoxConstraints constraints,
+    bool reduceMotion,
+  ) {
+    if (!widget.enableHoverTilt || reduceMotion) return;
     final w = constraints.maxWidth <= 0 ? 1.0 : constraints.maxWidth;
     final h = constraints.maxHeight <= 0 ? 1.0 : constraints.maxHeight;
     final dx = ((event.localPosition.dx / w) - 0.5).clamp(-0.5, 0.5);
@@ -63,50 +70,66 @@ class _Depth3DCardState extends State<Depth3DCard> {
     });
   }
 
+  void _handleTap() {
+    if (widget.onTap == null) return;
+    if (_isPressed) setState(() => _isPressed = false);
+    widget.onTap?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final pressOffset = _isPressed ? widget.lipDepth * 0.72 : 0.0;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final interactive = widget.onTap != null;
+    final pressOffset = (_isPressed && !reduceMotion) ? widget.lipDepth * 0.72 : 0.0;
     final currentLip = _isPressed ? widget.lipDepth * 0.28 : widget.lipDepth;
 
-    final matrix = Matrix4.identity()
-      ..setEntry(3, 2, 0.0012)
-      ..rotateX(_isPressed ? 0.02 : _tiltX)
-      ..rotateY(_isPressed ? 0.0 : _tiltY)
-      ..translate(0.0, pressOffset);
+    final matrix = reduceMotion
+        ? Matrix4.identity()
+        : (Matrix4.identity()
+          ..setEntry(3, 2, 0.0012)
+          ..rotateX(_isPressed ? 0.02 : _tiltX)
+          ..rotateY(_isPressed ? 0.0 : _tiltY)
+          ..translate(0.0, pressOffset));
 
-    return LayoutBuilder(
+    Widget cardBody = LayoutBuilder(
       builder: (context, constraints) {
         return MouseRegion(
-          cursor: widget.onTap != null
+          cursor: interactive
               ? SystemMouseCursors.click
               : SystemMouseCursors.basic,
-          onHover: (e) => _updateHoverTilt(e, constraints),
+          onHover: (e) => _updateHoverTilt(e, constraints, reduceMotion),
           onExit: (_) => _resetTilt(),
           child: GestureDetector(
-            onTapDown: widget.onTap != null
+            behavior: HitTestBehavior.opaque,
+            onTap: interactive ? _handleTap : null,
+            onTapDown: interactive
                 ? (_) => setState(() => _isPressed = true)
                 : null,
-            onTapUp: widget.onTap != null
-                ? (_) {
-                    setState(() => _isPressed = false);
-                    widget.onTap?.call();
-                  }
+            onTapUp: interactive
+                ? (_) => setState(() => _isPressed = false)
                 : null,
-            onTapCancel: widget.onTap != null
+            onTapCancel: interactive
                 ? () => setState(() => _isPressed = false)
                 : null,
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 140),
+              duration: reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 140),
               curve: Curves.easeOutCubic,
               transform: matrix,
               transformAlignment: Alignment.center,
+              constraints: interactive
+                  ? const BoxConstraints(minHeight: 48.0, minWidth: 48.0)
+                  : null,
               decoration: BoxDecoration(
                 color: widget.gradient == null ? widget.backgroundColor : null,
                 gradient: widget.gradient,
                 borderRadius: BorderRadius.circular(widget.borderRadius),
                 border: Border.all(
-                  color: _isHovered ? AppColors.secondaryGold : widget.borderColor,
-                  width: _isHovered ? 1.5 : 1.2,
+                  color: (_isHovered || _isFocused)
+                      ? AppColors.secondaryGold
+                      : widget.borderColor,
+                  width: _isFocused ? 2.2 : (_isHovered ? 1.5 : 1.2),
                 ),
                 boxShadow: [
                   // Solid sculpted 3D bottom lip
@@ -137,6 +160,33 @@ class _Depth3DCardState extends State<Depth3DCard> {
         );
       },
     );
+
+    if (interactive) {
+      cardBody = Semantics(
+        button: true,
+        label: widget.semanticLabel,
+        child: FocusableActionDetector(
+          onShowFocusHighlight: (v) => setState(() => _isFocused = v),
+          actions: {
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                _handleTap();
+                return null;
+              },
+            ),
+          },
+          child: cardBody,
+        ),
+      );
+    } else if (widget.semanticLabel != null) {
+      cardBody = Semantics(
+        container: true,
+        label: widget.semanticLabel,
+        child: cardBody,
+      );
+    }
+
+    return cardBody;
   }
 }
 
@@ -148,6 +198,7 @@ class Tactile3DIconTile extends StatelessWidget {
   final Color iconColor;
   final double size;
   final double iconSize;
+  final String? semanticLabel;
 
   const Tactile3DIconTile({
     super.key,
@@ -157,11 +208,12 @@ class Tactile3DIconTile extends StatelessWidget {
     this.iconColor = Colors.white,
     this.size = 44,
     this.iconSize = 22,
+    this.semanticLabel,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final tile = Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
@@ -192,6 +244,16 @@ class Tactile3DIconTile extends StatelessWidget {
         child: Icon(icon, color: iconColor, size: iconSize),
       ),
     );
+
+    if (semanticLabel != null) {
+      return Semantics(
+        image: true,
+        label: semanticLabel,
+        excludeSemantics: true,
+        child: tile,
+      );
+    }
+    return ExcludeSemantics(child: tile);
   }
 }
 

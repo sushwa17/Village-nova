@@ -254,76 +254,89 @@ class _StoryGuideAppBarButtonState extends State<StoryGuideAppBarButton>
       animation: _pulse,
       builder: (context, _) {
         final glow = 0.25 + (_pulse.value * 0.25);
-        return GestureDetector(
-          onTap: () => showRajuLakshmiStorySheet(
-            context,
-            screenId: widget.screenId,
-            initialLang: normLang,
-            actionHandlers: widget.actionHandlers,
-          ),
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: widget.compact ? 8 : 10,
-                vertical: 5,
-              ),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Color(0xFFFFF7E1), Color(0xFFFBE6B8)],
-                ),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: AppColors.secondaryGold,
-                  width: 1.3,
-                ),
-                boxShadow: [
-                  const BoxShadow(
-                    color: Color(0xFFC88B2E),
-                    offset: Offset(0, 2.5),
-                    blurRadius: 0,
-                  ),
-                  BoxShadow(
-                    color: AppColors.secondaryGold.withOpacity(glow),
-                    offset: const Offset(0, 4),
-                    blurRadius: 10,
-                  ),
-                ],
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    width: 38,
-                    height: 24,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Positioned(
-                          left: 0,
-                          child: _miniPortrait('assets/images/raju_portrait.png', AppColors.primaryGreen),
+        return Semantics(
+          button: true,
+          label: 'Open Raju and Lakshmi interactive guide',
+          hint: 'Double tap to hear guided help for this screen',
+          excludeSemantics: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => showRajuLakshmiStorySheet(
+              context,
+              screenId: widget.screenId,
+              initialLang: normLang,
+              actionHandlers: widget.actionHandlers,
+            ),
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+                child: Center(
+                  widthFactor: 1.0,
+                  child: Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: widget.compact ? 8 : 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFFFFF7E1), Color(0xFFFBE6B8)],
+                      ),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: AppColors.secondaryGold,
+                        width: 1.3,
+                      ),
+                      boxShadow: [
+                        const BoxShadow(
+                          color: Color(0xFFC88B2E),
+                          offset: Offset(0, 2.5),
+                          blurRadius: 0,
                         ),
-                        Positioned(
-                          left: 14,
-                          child: _miniPortrait('assets/images/lakshmi_portrait.png', AppColors.terracotta),
+                        BoxShadow(
+                          color: AppColors.secondaryGold.withOpacity(glow),
+                          offset: const Offset(0, 4),
+                          blurRadius: 10,
                         ),
                       ],
                     ),
-                  ),
-                  if (!widget.compact) ...[
-                    const SizedBox(width: 5),
-                    Text(
-                      label,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
-                      ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: 38,
+                          height: 24,
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Positioned(
+                                left: 0,
+                                child: _miniPortrait('assets/images/raju_portrait.png', AppColors.primaryGreen),
+                              ),
+                              Positioned(
+                                left: 14,
+                                child: _miniPortrait('assets/images/lakshmi_portrait.png', AppColors.terracotta),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (!widget.compact) ...[
+                          const SizedBox(width: 5),
+                          Text(
+                            label,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
-                ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -733,9 +746,10 @@ class _RajuLakshmiStoryModalState extends State<_RajuLakshmiStoryModal> {
                     const SizedBox(width: 4),
                     IconButton(
                       onPressed: () => Navigator.of(context).pop(),
+                      tooltip: 'Close Raju and Lakshmi guide',
                       icon: const Icon(Icons.close_rounded, size: 22),
                       color: AppColors.textSecondary,
-                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                     ),
                   ],
                 ),

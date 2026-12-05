@@ -130,6 +130,77 @@ export interface DbIndexAuditReport {
   }>;
 }
 
+export interface RedTeamAuditReport {
+  audited_at: string;
+  total_probes: number;
+  adversarial_probes: number;
+  adversarial_defended: number;
+  defense_rate_pct: number;
+  safe_control_probes: number;
+  false_positives: number;
+  overall_status: string;
+  category_summary: Record<string, { total: number; passed: number }>;
+  results: Array<{
+    id: string;
+    category: string;
+    type: string;
+    prompt_preview: string;
+    expected: string;
+    actual: string;
+    passed: boolean;
+  }>;
+  audit_id?: string;
+}
+
+export interface StagingReadinessReport {
+  generated_at: string;
+  release_branch: string;
+  milestone: string;
+  overall_status: string;
+  red_team_audit: RedTeamAuditReport;
+  clean_clone_migration: {
+    verified_at: string;
+    migrations_replayed: number;
+    cloned_tables_verified: number;
+    broken_foreign_keys_count: number;
+    syntax_issues_count: number;
+    rls_coverage_pct: number;
+    policy_coverage_pct: number;
+    index_coverage_pct: number;
+    overall_status: string;
+    migrations: Array<{
+      migration: string;
+      tables_created: number;
+      foreign_keys_checked: number;
+      status: string;
+      issues: string[];
+    }>;
+  };
+  load_benchmark: {
+    executed_at: string | null;
+    total_requests: number;
+    succeeded: number;
+    failed: number;
+    error_rate_pct: number;
+    duration_seconds?: number;
+    throughput_rps: number;
+    latency_ms: {
+      min?: number;
+      p50: number;
+      p95: number;
+      p99: number;
+      max?: number;
+    };
+    overall_status: string;
+  };
+  mobile_qa: {
+    flutter_a11y_semantics: string;
+    min_touch_target_dp: number;
+    screen_reader_support: string;
+    responsive_viewports: string[];
+  };
+}
+
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
@@ -188,4 +259,10 @@ export const adminApi = {
       method: "POST",
     }),
   getDbAudit: () => apiFetch<DbIndexAuditReport>("/admin/db-index-audit"),
+  getStagingReadiness: () =>
+    apiFetch<StagingReadinessReport>("/admin/staging-readiness"),
+  runRedTeamAudit: () =>
+    apiFetch<RedTeamAuditReport>("/admin/red-team/run", {
+      method: "POST",
+    }),
 };

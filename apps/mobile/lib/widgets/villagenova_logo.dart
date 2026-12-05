@@ -31,7 +31,14 @@ class _VillageNovaCrestState extends State<VillageNovaCrest>
       vsync: this,
       duration: const Duration(seconds: 12),
     );
-    if (widget.animateSun) {
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!widget.animateSun || MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
       _controller.repeat();
     }
   }
@@ -291,105 +298,116 @@ class VillageNovaBrandLockup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (compact) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const VillageNovaCrest(size: 38, animateSun: false),
-          const SizedBox(width: 9),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              RichText(
-                text: const TextSpan(
-                  children: [
-                    TextSpan(
-                      text: 'Village',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.textPrimary,
-                        letterSpacing: -0.4,
+      return Semantics(
+        label: showTeluguSubtitle ? 'VillageNova, Grama Nova' : 'VillageNova',
+        excludeSemantics: true,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const VillageNovaCrest(size: 38, animateSun: false),
+            const SizedBox(width: 9),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: 'Village',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.textPrimary,
+                          letterSpacing: -0.4,
+                        ),
                       ),
-                    ),
-                    TextSpan(
-                      text: 'Nova',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.terracotta,
-                        letterSpacing: -0.4,
+                      TextSpan(
+                        text: 'Nova',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.terracottaDark,
+                          letterSpacing: -0.4,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              if (showTeluguSubtitle)
-                const Text(
-                  'గ్రామ నోవా',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primaryGreenDark,
-                    letterSpacing: 0.4,
+                    ],
                   ),
                 ),
-            ],
-          ),
-        ],
+                if (showTeluguSubtitle)
+                  const Text(
+                    'గ్రామ నోవా',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primaryGreenDark,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
       );
     }
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const VillageNovaCrest(size: 86),
-        const SizedBox(height: 12),
-        RichText(
-          text: const TextSpan(
-            children: [
-              TextSpan(
-                text: 'Village',
-                style: TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w900,
-                  color: AppColors.textPrimary,
-                  letterSpacing: -0.8,
+    return Semantics(
+      header: true,
+      label: showTeluguSubtitle
+          ? 'VillageNova, Rural Companion'
+          : 'VillageNova',
+      excludeSemantics: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const VillageNovaCrest(size: 86),
+          const SizedBox(height: 12),
+          const Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: 'Village',
+                  style: TextStyle(
+                    fontSize: 32,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.textPrimary,
+                    letterSpacing: -0.8,
+                  ),
                 ),
-              ),
-              TextSpan(
-                text: 'Nova',
-                style: TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w900,
-                  color: AppColors.terracotta,
-                  letterSpacing: -0.8,
+                TextSpan(
+                  text: 'Nova',
+                  style: TextStyle(
+                    fontSize: 32,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.terracottaDark,
+                    letterSpacing: -0.8,
+                  ),
                 ),
-              ),
-            ],
-          ),
-        ),
-        if (showTeluguSubtitle) ...[
-          const SizedBox(height: 3),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF6E7CC),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFFDFC28C)),
-            ),
-            child: const Text(
-              'గ్రామ నోవా • Rural Companion',
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w800,
-                color: AppColors.primaryGreenDark,
-                letterSpacing: 0.3,
-              ),
+              ],
             ),
           ),
+          if (showTeluguSubtitle) ...[
+            const SizedBox(height: 3),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF6E7CC),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: const Color(0xFFDFC28C)),
+              ),
+              child: const Text(
+                'గ్రామ నోవా • Rural Companion',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.primaryGreenDark,
+                  letterSpacing: 0.3,
+                ),
+              ),
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
