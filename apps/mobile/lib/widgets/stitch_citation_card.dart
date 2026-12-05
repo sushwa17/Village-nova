@@ -65,10 +65,10 @@ class StitchCitationCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 6),
-          const Semantics(
+          Semantics(
             label: 'Verified official source',
             excludeSemantics: true,
-            child: StitchBadge(
+            child: const StitchBadge(
               label: 'Verified ✓',
               variant: StitchBadgeVariant.verified,
             ),

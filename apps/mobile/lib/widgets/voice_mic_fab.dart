@@ -70,7 +70,7 @@ class _VoiceMicFABState extends State<VoiceMicFAB>
       excludeSemantics: true,
       child: FocusableActionDetector(
         onShowFocusHighlight: (v) => setState(() => _focused = v),
-        actions: {
+        actions: <Type, Action<Intent>>{
           ActivateIntent: CallbackAction<ActivateIntent>(
             onInvoke: (_) {
               _activate();

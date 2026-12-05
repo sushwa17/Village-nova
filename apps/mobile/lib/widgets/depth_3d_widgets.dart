@@ -167,7 +167,7 @@ class _Depth3DCardState extends State<Depth3DCard> {
         label: widget.semanticLabel,
         child: FocusableActionDetector(
           onShowFocusHighlight: (v) => setState(() => _isFocused = v),
-          actions: {
+          actions: <Type, Action<Intent>>{
             ActivateIntent: CallbackAction<ActivateIntent>(
               onInvoke: (_) {
                 _handleTap();

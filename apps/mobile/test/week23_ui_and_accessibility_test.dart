@@ -17,15 +17,13 @@ void main() {
   Widget wrapApp(
     Widget child, {
     bool disableAnimations = false,
-    double textScale = 1.0,
   }) {
     return MaterialApp(
       theme: AppTheme.lightTheme,
       home: MediaQuery(
         data: MediaQueryData(
-          size: const Size(390, 844),
+          size: const Size(420, 1400),
           disableAnimations: disableAnimations,
-          textScaler: TextScaler.linear(textScale),
         ),
         child: Scaffold(
           body: SingleChildScrollView(
@@ -41,6 +39,12 @@ void main() {
     testWidgets(
       'Core interactive widgets pass Android, iOS, and Labeled Tap Target guidelines',
       (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(420, 1400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
         final handle = tester.ensureSemantics();
         var buttonTapped = false;
         var cardTapped = false;

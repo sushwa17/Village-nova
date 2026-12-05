@@ -34,7 +34,7 @@ class _StitchSelectableChipState extends State<StitchSelectableChip> {
       excludeSemantics: true,
       child: FocusableActionDetector(
         onShowFocusHighlight: (v) => setState(() => _focused = v),
-        actions: {
+        actions: <Type, Action<Intent>>{
           ActivateIntent: CallbackAction<ActivateIntent>(
             onInvoke: (_) {
               widget.onSelected();

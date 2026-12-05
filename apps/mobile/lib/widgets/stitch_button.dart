@@ -102,7 +102,7 @@ class _StitchButtonState extends State<StitchButton> {
       child: FocusableActionDetector(
         enabled: enabled,
         onShowFocusHighlight: (v) => setState(() => _focused = v),
-        actions: {
+        actions: <Type, Action<Intent>>{
           ActivateIntent: CallbackAction<ActivateIntent>(
             onInvoke: (_) {
               _triggerPress();
