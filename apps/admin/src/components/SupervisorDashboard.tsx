@@ -9,6 +9,7 @@ import {
   DbIndexAuditReport,
   GuardrailAuditReport,
   PilotSecurityAuditReport,
+  ProductionLaunchReport,
   StagingReadinessReport,
 } from "../lib/api";
 import { VillageNovaCrestSvg } from "./VillageNovaCrestSvg";
@@ -20,7 +21,8 @@ type TabId =
   | "guardrails"
   | "audit"
   | "staging"
-  | "pilot";
+  | "pilot"
+  | "launch";
 
 function formatShortTime(iso?: string): string {
   if (!iso) return "—";
@@ -60,6 +62,7 @@ export function SupervisorDashboard() {
   const [dbAudit, setDbAudit] = useState<DbIndexAuditReport | null>(null);
   const [staging, setStaging] = useState<StagingReadinessReport | null>(null);
   const [pilotAudit, setPilotAudit] = useState<PilotSecurityAuditReport | null>(null);
+  const [launchReport, setLaunchReport] = useState<ProductionLaunchReport | null>(null);
 
   // Interactive CMS states
   const [flushingCache, setFlushingCache] = useState(false);
@@ -69,6 +72,10 @@ export function SupervisorDashboard() {
   const [pilotRole, setPilotRole] = useState("farmer");
   const [pilotNotes, setPilotNotes] = useState("");
   const [submittingPilot, setSubmittingPilot] = useState(false);
+  const [handoverVillage, setHandoverVillage] = useState("");
+  const [handoverDistrict, setHandoverDistrict] = useState("Vikarabad");
+  const [handoverRole, setHandoverRole] = useState("Gram Panchayat Supervisor");
+  const [issuingHandover, setIssuingHandover] = useState(false);
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [bulletinFilter, setBulletinFilter] = useState<string>("all");
   const [schemeCategoryFilter, setSchemeCategoryFilter] = useState<string>("all");
@@ -110,7 +117,7 @@ export function SupervisorDashboard() {
     }
     setError(null);
     try {
-      const [ov, buls, schs, grd, audit, stg, plt] = await Promise.all([
+      const [ov, buls, schs, grd, audit, stg, plt, lnch] = await Promise.all([
         adminApi.getOverview(),
         adminApi.getBulletins(),
         adminApi.getSchemes(),
@@ -118,6 +125,7 @@ export function SupervisorDashboard() {
         adminApi.getDbAudit(),
         adminApi.getStagingReadiness(),
         adminApi.getPilotSecurityAudit(),
+        adminApi.getProductionLaunch(),
       ]);
       setOverview(ov);
       setBulletins(buls);
@@ -126,6 +134,7 @@ export function SupervisorDashboard() {
       setDbAudit(audit);
       setStaging(stg);
       setPilotAudit(plt);
+      setLaunchReport(lnch);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Failed to reach VillageNova API";
       setError(msg);
@@ -138,6 +147,32 @@ export function SupervisorDashboard() {
   useEffect(() => {
     void loadAll(false);
   }, [loadAll]);
+
+  const handleIssueHandover = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (handoverVillage.trim().length < 2) {
+      setError("Enter a village or mandal name to issue a handover ticket.");
+      return;
+    }
+    setIssuingHandover(true);
+    setError(null);
+    try {
+      const res = await adminApi.issueSupervisorHandover({
+        village_name: handoverVillage.trim(),
+        district: handoverDistrict.trim() || "Vikarabad",
+        supervisor_role: handoverRole.trim() || "Gram Panchayat Supervisor",
+      });
+      setHandoverVillage("");
+      showToast(
+        `Issued OTP/MFA Handover Ticket ${res.ticket_id} for ${res.village_name} (SHA fingerprint ${res.credential_fingerprint}).`,
+      );
+      await loadAll(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to issue supervisor handover");
+    } finally {
+      setIssuingHandover(false);
+    }
+  };
 
   const handleVerifyBackup = async () => {
     setVerifyingBackup(true);
@@ -445,6 +480,13 @@ export function SupervisorDashboard() {
           onClick={() => setActiveTab("pilot")}
         >
           Pilot Trial &amp; Pen-Test (W24)
+        </button>
+        <button
+          type="button"
+          className={`vn-tab ${activeTab === "launch" ? "vn-tab-active" : ""}`}
+          onClick={() => setActiveTab("launch")}
+        >
+          Go-Live Launch ({launchReport ? launchReport.release_tag : "v1.0.0-live"})
         </button>
       </nav>
 
@@ -1716,6 +1758,252 @@ export function SupervisorDashboard() {
                   {pilotAudit.backup_verification.latest.compressed_bytes} B gzipped,{" "}
                   {pilotAudit.backup_verification.latest.compression_ratio_pct}% compressed)
                 </div>
+              </div>
+            </div>
+          </section>
+        </>
+      )}
+
+      {/* TAB 8: WEEK 25 PRODUCTION LAUNCH & v1.0.0-live GO-LIVE */}
+      {activeTab === "launch" && launchReport && (
+        <>
+          <div className="vn-card vn-card-gold" style={{ marginBottom: 16 }}>
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+              }}
+            >
+              <div>
+                <div className="vn-kpi-label">
+                  Phase 9 • Official Production Release {launchReport.release_tag}
+                </div>
+                <div style={{ fontSize: 20, fontWeight: 900, marginTop: 4 }}>
+                  {launchReport.milestone}
+                </div>
+                <div style={{ fontSize: 13, color: "var(--ink-secondary)", marginTop: 4 }}>
+                  Cloud Run / Kubernetes Autoscaling • Google Play Store AAB &amp; Split APKs •
+                  4-Tier Gemini Failover Redundancy • Zero-Plaintext Village Supervisor Handover.
+                </div>
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                <span className="vn-pill vn-pill-green">
+                  ✓ {launchReport.overall_status === "live_ready" ? "PRODUCTION LIVE READY" : "CHECK GATES"}
+                </span>
+                <span className="vn-pill vn-pill-terra">Tag: {launchReport.release_tag}</span>
+              </div>
+            </div>
+          </div>
+
+          <section className="vn-grid-kpi">
+            <div className="vn-card vn-card-green">
+              <div className="vn-kpi-label">Team B • Cloud Autoscaling</div>
+              <div className="vn-kpi-value">2 → 40</div>
+              <div className="vn-kpi-sub">
+                {launchReport.cloud_autoscaling.region} • Cloud Run + K8s HPA (3 → 30 pods)
+              </div>
+            </div>
+
+            <div className="vn-card vn-card-gold">
+              <div className="vn-kpi-label">Team C • Gemini AI Redundancy</div>
+              <div className="vn-kpi-value">
+                {launchReport.ai_redundancy.redundancy_tiers}-Tier
+              </div>
+              <div className="vn-kpi-sub">
+                {launchReport.ai_redundancy.primary_model} primary •{" "}
+                {launchReport.ai_redundancy.quota_remaining.toLocaleString("en-IN")} daily quota
+                remaining
+              </div>
+            </div>
+
+            <div className="vn-card vn-card-terra">
+              <div className="vn-kpi-label">Team A • Google Play Release</div>
+              <div className="vn-kpi-value">
+                v{launchReport.mobile_release.version_name || "1.0.0"}
+              </div>
+              <div className="vn-kpi-sub">
+                {launchReport.mobile_release.application_id} • Build{" "}
+                {launchReport.mobile_release.version_code} (.aab + split .apk)
+              </div>
+            </div>
+
+            <div className="vn-card">
+              <div className="vn-kpi-label">Team D • Artifacts &amp; Handovers</div>
+              <div className="vn-kpi-value">
+                {launchReport.artifacts_verified}/{launchReport.artifacts_total} •{" "}
+                {launchReport.village_handovers.length}
+              </div>
+              <div className="vn-kpi-sub">
+                Launch artifacts verified • Village supervisor teams handed over
+              </div>
+            </div>
+          </section>
+
+          <section className="vn-grid-2" style={{ alignItems: "start" }}>
+            <div style={{ display: "grid", gap: 16 }}>
+              <div className="vn-card">
+                <h2 className="vn-section-title">
+                  <span>4-Tier Gemini Quota &amp; Failover Chain</span>
+                  <span className="vn-pill vn-pill-green">
+                    {launchReport.ai_redundancy.rpm_limit} RPM cap
+                  </span>
+                </h2>
+                <div className="vn-table-wrap">
+                  <table className="vn-table">
+                    <thead>
+                      <tr>
+                        <th>Model</th>
+                        <th>Tier</th>
+                        <th>State</th>
+                        <th>Calls / Errors</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {launchReport.ai_redundancy.models_health.map((m) => (
+                        <tr key={m.model}>
+                          <td style={{ fontWeight: 900 }}>
+                            <code>{m.model}</code>
+                          </td>
+                          <td style={{ fontSize: 12 }}>{m.tier.replace(/_/g, " ")}</td>
+                          <td>
+                            <span
+                              className={`vn-pill ${
+                                m.state === "healthy" ? "vn-pill-green" : "vn-pill-gold"
+                              }`}
+                            >
+                              {m.state.toUpperCase()}
+                            </span>
+                          </td>
+                          <td style={{ fontWeight: 800 }}>
+                            {m.successes} / {m.errors}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="vn-card">
+                <h2 className="vn-section-title">
+                  <span>Production Launch Artifacts Checklist</span>
+                  <span className="vn-pill vn-pill-green">
+                    {launchReport.artifacts_verified}/{launchReport.artifacts_total} PASS
+                  </span>
+                </h2>
+                <div className="vn-table-wrap">
+                  <table className="vn-table">
+                    <thead>
+                      <tr>
+                        <th>Artifact</th>
+                        <th>Purpose</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {launchReport.artifacts.map((art) => (
+                        <tr key={art.path}>
+                          <td style={{ fontSize: 11.5, fontWeight: 800 }}>
+                            <code>{art.path}</code>
+                          </td>
+                          <td style={{ fontSize: 12 }}>{art.description}</td>
+                          <td>
+                            <span
+                              className={`vn-pill ${
+                                art.status === "pass" ? "vn-pill-green" : "vn-pill-danger"
+                              }`}
+                            >
+                              {art.status.toUpperCase()}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: "grid", gap: 16 }}>
+              <div className="vn-card vn-card-terra">
+                <h2 className="vn-section-title">
+                  <span>Issue Village Supervisor Handover Packet</span>
+                  <span className="vn-pill vn-pill-terra">Zero Plaintext</span>
+                </h2>
+                <form className="vn-form-grid" onSubmit={(e) => void handleIssueHandover(e)}>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                    <div>
+                      <label className="vn-kpi-label" htmlFor="ho-vil">
+                        Village / Mandal Cluster
+                      </label>
+                      <input
+                        id="ho-vil"
+                        className="vn-input"
+                        placeholder="e.g. Tandur Mandal Hub"
+                        value={handoverVillage}
+                        onChange={(e) => setHandoverVillage(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="vn-kpi-label" htmlFor="ho-dist">
+                        District
+                      </label>
+                      <input
+                        id="ho-dist"
+                        className="vn-input"
+                        value={handoverDistrict}
+                        onChange={(e) => setHandoverDistrict(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="vn-kpi-label" htmlFor="ho-role">
+                      Supervisor Designation
+                    </label>
+                    <input
+                      id="ho-role"
+                      className="vn-input"
+                      value={handoverRole}
+                      onChange={(e) => setHandoverRole(e.target.value)}
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="vn-btn vn-btn-terra"
+                    disabled={issuingHandover}
+                  >
+                    {issuingHandover ? "Issuing OTP/MFA Ticket..." : "Issue Supervisor Handover Ticket"}
+                  </button>
+                </form>
+              </div>
+
+              <div className="vn-card">
+                <h2 className="vn-section-title">
+                  <span>Village Team Credential Handovers</span>
+                  <span className="vn-pill vn-pill-green">
+                    {launchReport.village_handovers.length} active
+                  </span>
+                </h2>
+                {launchReport.village_handovers.map((h) => (
+                  <div key={h.ticket_id} className="vn-list-row">
+                    <div>
+                      <div style={{ fontWeight: 900, fontSize: 13 }}>
+                        {h.village_name} ({h.district}) • <code>{h.ticket_id}</code>
+                      </div>
+                      <div style={{ fontSize: 12, color: "var(--ink-secondary)", marginTop: 2 }}>
+                        {h.supervisor_role}
+                      </div>
+                      <div style={{ fontSize: 11, color: "var(--ink-muted)", marginTop: 2 }}>
+                        {h.auth_method} • Fingerprint <code>{h.credential_fingerprint}</code>
+                      </div>
+                    </div>
+                    <span className="vn-pill vn-pill-green">{h.status.toUpperCase()}</span>
+                  </div>
+                ))}
               </div>
             </div>
           </section>

@@ -279,6 +279,78 @@ export interface PilotSecurityAuditReport {
   };
 }
 
+export interface ProductionLaunchReport {
+  generated_at: string;
+  milestone: string;
+  release_tag: string;
+  app_version: string;
+  environment: string;
+  overall_status: string;
+  cloud_autoscaling: {
+    region: string;
+    cloud_run_scale: string;
+    k8s_hpa_scale: string;
+    health_endpoint: string;
+    status: string;
+  };
+  mobile_release: {
+    application_id?: string;
+    version_name?: string;
+    version_code?: number;
+    release_tag?: string;
+    release_date?: string;
+    distribution_channel?: string;
+    artifacts?: string[];
+  };
+  ai_redundancy: {
+    live_gemini_key_configured: boolean;
+    primary_model: string;
+    fallback_chain: string[];
+    redundancy_tiers: number;
+    daily_quota_limit: number;
+    requests_today: number;
+    quota_remaining: number;
+    rpm_limit: number;
+    rpm_current: number;
+    models_health: Array<{
+      model: string;
+      tier: string;
+      state: string;
+      successes: number;
+      errors: number;
+    }>;
+    overall_status: string;
+  };
+  security_and_dr_summary: {
+    pen_test_score_pct: number;
+    rls_coverage_pct: number;
+    tables_verified: number;
+    backup_sha256_prefix: string;
+    backup_rpo_minutes: number;
+    backup_rto_minutes: number;
+  };
+  artifacts_verified: number;
+  artifacts_total: number;
+  artifacts: Array<{
+    path: string;
+    description: string;
+    present: boolean;
+    size_bytes: number;
+    status: string;
+  }>;
+  village_handovers: Array<{
+    ticket_id: string;
+    village_name: string;
+    district: string;
+    supervisor_role: string;
+    auth_method: string;
+    credential_fingerprint: string;
+    rbac_scopes: string[];
+    status: string;
+    issued_at: string;
+  }>;
+}
+
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
@@ -365,4 +437,18 @@ export const adminApi = {
     apiFetch<BackupVerificationReceipt>("/admin/backup/verify", {
       method: "POST",
     }),
+  getProductionLaunch: () =>
+    apiFetch<ProductionLaunchReport>("/admin/production-launch"),
+  issueSupervisorHandover: (body: {
+    village_name: string;
+    district: string;
+    supervisor_role: string;
+  }) =>
+    apiFetch<{ ticket_id: string; village_name: string; credential_fingerprint: string }>(
+      "/admin/handover/issue",
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    ),
 };

@@ -11,6 +11,7 @@ import time
 from app.core.config import settings
 from app.agents.dispatcher import ToolDispatcher
 from app.agents.guardrails import hallucination_guardrail
+from app.services.ai_redundancy import ai_redundancy_manager
 from app.services.knowledge import knowledge_service
 from app.services.cache import semantic_cache
 
@@ -212,41 +213,54 @@ class AIOrchestrator:
             semantic_cache.set(user_message, response.model_dump(), context_scope=context_scope)
             return response
 
-        # 3. Gemini LLM Call with Grounding & Week 24 Edge-Case Timeout Guard
+        # 3. Gemini LLM Call with Week 25 Production Quota Governor & Multi-Model Failover
         client = self._get_client()
         if client:
-            try:
-                loop = asyncio.get_running_loop()
-                gemini_response = await asyncio.wait_for(
-                    loop.run_in_executor(
-                        None,
-                        self._call_gemini,
-                        resident_context,
-                        user_message,
-                    ),
-                    timeout=GEMINI_CALL_TIMEOUT_SECONDS,
-                )
-                if gemini_response:
-                    gemini_response = hallucination_guardrail.validate_response(user_message, gemini_response)
-                    gemini_response.message = enforce_farmer_brevity(gemini_response.message)
-                    wc = len(gemini_response.message.split())
-                    latency = max(1, int((time.perf_counter() - start_time) * 1000))
-                    gemini_response.latency_ms = latency
-                    gemini_response.conversation_id = conversation_id
-                    gemini_response.cached = False
-                    gemini_response.model_used = self.model_name
-                    gemini_response.word_count = wc
-                    gemini_response.brevity_compliant = wc <= MAX_RECOMMENDATION_WORDS
-                    # Populate cache
-                    semantic_cache.set(user_message, gemini_response.model_dump(), context_scope=context_scope)
-                    return gemini_response
-            except asyncio.TimeoutError:
-                logger.warning("Gemini upstream timed out after %.1fs — using resilient regional engine.", GEMINI_CALL_TIMEOUT_SECONDS)
-            except Exception as e:
-                logger.info(f"Gemini call bypassed/failed, engaging fallback rule engine: {e}")
+            loop = asyncio.get_running_loop()
+            for candidate_model in ai_redundancy_manager.get_available_models():
+                try:
+                    gemini_response = await asyncio.wait_for(
+                        loop.run_in_executor(
+                            None,
+                            self._call_gemini,
+                            resident_context,
+                            user_message,
+                            candidate_model,
+                        ),
+                        timeout=GEMINI_CALL_TIMEOUT_SECONDS,
+                    )
+                    if gemini_response:
+                        ai_redundancy_manager.record_success(candidate_model)
+                        gemini_response = hallucination_guardrail.validate_response(user_message, gemini_response)
+                        gemini_response.message = enforce_farmer_brevity(gemini_response.message)
+                        wc = len(gemini_response.message.split())
+                        latency = max(1, int((time.perf_counter() - start_time) * 1000))
+                        gemini_response.latency_ms = latency
+                        gemini_response.conversation_id = conversation_id
+                        gemini_response.cached = False
+                        gemini_response.model_used = candidate_model
+                        gemini_response.word_count = wc
+                        gemini_response.brevity_compliant = wc <= MAX_RECOMMENDATION_WORDS
+                        semantic_cache.set(user_message, gemini_response.model_dump(), context_scope=context_scope)
+                        return gemini_response
+                    ai_redundancy_manager.record_failure(candidate_model, "empty_response")
+                except asyncio.TimeoutError:
+                    ai_redundancy_manager.record_failure(
+                        candidate_model,
+                        f"timeout_after_{GEMINI_CALL_TIMEOUT_SECONDS}s",
+                    )
+                    logger.warning(
+                        "Gemini model %s timed out after %.1fs — failing over to next tier.",
+                        candidate_model,
+                        GEMINI_CALL_TIMEOUT_SECONDS,
+                    )
+                except Exception as e:
+                    ai_redundancy_manager.record_failure(candidate_model, str(e))
+                    logger.info(f"Gemini model {candidate_model} failed, trying failover tier: {e}")
 
-        # 4. Fallback to Grounded Regional Engine
+        # 4. Guaranteed Fallback to Grounded Regional Engine
         fallback_response = self._fallback_rule_engine(resident_context, user_message)
+        ai_redundancy_manager.record_success("regional-rule-engine")
         fallback_response = hallucination_guardrail.validate_response(user_message, fallback_response)
         fallback_response.message = enforce_farmer_brevity(fallback_response.message)
         wc = len(fallback_response.message.split())
@@ -263,7 +277,8 @@ class AIOrchestrator:
     def _call_gemini(
         self,
         resident_context: Dict[str, Any],
-        user_message: str
+        user_message: str,
+        model_override: Optional[str] = None,
     ) -> Optional[AskResponsePayload]:
         """Synchronous Gemini caller executed within thread executor with semantic knowledge grounding."""
         client = self._get_client()
@@ -326,7 +341,7 @@ Guidelines:
                 top_p=0.85,
             )
             res = client.models.generate_content(
-                model=self.model_name,
+                model=model_override or self.model_name,
                 contents=prompt,
                 config=config,
             )

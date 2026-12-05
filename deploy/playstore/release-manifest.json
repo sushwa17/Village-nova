@@ -1,0 +1,28 @@
+{
+  "application_id": "com.villagenova.app",
+  "app_name": "VillageNova • గ్రామ నోవా",
+  "release_tag": "v1.0.0-live",
+  "version_name": "1.0.0",
+  "version_code": 10001,
+  "release_date": "2027-03-31",
+  "distribution_channel": "Google Play Store (Production Track) + Direct Split APK",
+  "artifacts": [
+    "app-release.aab (Universal Play Store Bundle, obfuscated)",
+    "app-arm64-v8a-release.apk (Modern rural Android devices)",
+    "app-armeabi-v7a-release.apk (Budget 32-bit rural Android devices)"
+  ],
+  "android_sdk": {
+    "min_sdk": 23,
+    "target_sdk": 35,
+    "compile_sdk": 35
+  },
+  "supported_languages": ["en-IN", "te-IN", "hi-IN", "mr-IN", "kn-IN", "ta-IN"],
+  "accessibility_compliance": "WCAG 2.1 AA • TalkBack & VoiceOver Semantics • >= 48dp touch targets • >= 12sp rural daylight font floor",
+  "data_safety": {
+    "encrypted_in_transit": true,
+    "rls_protected_storage": true,
+    "ad_sdk_included": false,
+    "privacy_policy_url": "https://villagenova.in/privacy",
+    "support_email": "support@villagenova.in"
+  }
+}

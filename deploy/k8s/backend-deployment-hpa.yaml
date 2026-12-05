@@ -1,0 +1,91 @@
+# VillageNova Production Kubernetes Deployment, HorizontalPodAutoscaler & PDB (v1.0.0-live)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: villagenova-api
+  namespace: villagenova-prod
+  labels:
+    app: villagenova-api
+    version: v1.0.0-live
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: villagenova-api
+  template:
+    metadata:
+      labels:
+        app: villagenova-api
+        version: v1.0.0-live
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: fastapi
+          image: asia-south1-docker.pkg.dev/villagenova-prod/containers/villagenova-api:v1.0.0-live
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - secretRef:
+                name: villagenova-prod-secrets
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "512Mi"
+            limits:
+              cpu: "2000m"
+              memory: "2Gi"
+          readinessProbe:
+            httpGet:
+              path: /v1/health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /v1/health
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: villagenova-api-hpa
+  namespace: villagenova-prod
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: villagenova-api
+  minReplicas: 3
+  maxReplicas: 30
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 65
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 75
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: villagenova-api-pdb
+  namespace: villagenova-prod
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: villagenova-api

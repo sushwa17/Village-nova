@@ -4,7 +4,9 @@ from typing import List
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "VillageNova Backend API"
-    VERSION: str = "1.0.0"
+    VERSION: str = "1.0.0-live"
+    RELEASE_TAG: str = "v1.0.0-live"
+    ENVIRONMENT: str = "production"
     API_V1_PREFIX: str = "/v1"
     DEBUG: bool = False
 
@@ -18,9 +20,12 @@ class Settings(BaseSettings):
     # Database Configuration (PostgreSQL / Supabase connection pooling)
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/villagenova"
 
-    # AI Configuration (Google Gemini)
+    # AI Configuration (Google Gemini Production Quota & Multi-Model Redundancy — Week 25)
     GEMINI_API_KEY: str = "placeholder-gemini-key"
-    GEMINI_MODEL: str = "gemini-2.0-flash"
+    GEMINI_MODEL: str = "gemini-3.8-flash"
+    GEMINI_FALLBACK_MODELS: List[str] = ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.0-flash"]
+    GEMINI_DAILY_QUOTA_LIMIT: int = 100000
+    GEMINI_RPM_LIMIT: int = 1200
 
     # Bhashini National Language AI (ULCA ASR / TTS Pipeline — Week 20)
     BHASHINI_API_KEY: str = ""

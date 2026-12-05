@@ -24,6 +24,7 @@ from app.services.db_audit import (
     run_clean_clone_migration_verification,
     run_migration_index_and_rls_audit,
 )
+from app.services.launch_ops import launch_ops_service
 from app.services.pilot_trial import pilot_trial_service
 from app.services.red_team import run_red_team_safety_audit
 from app.services.schemes import SCHEMES_CATALOG
@@ -556,3 +557,43 @@ async def trigger_automated_backup_verification(
         ),
     )
     return APIResponse(data={**receipt, "audit_id": audit["audit_id"]})
+
+
+class SupervisorHandoverRequest(BaseModel):
+    village_name: str = Field(..., min_length=2, max_length=80)
+    district: str = Field(default="Vikarabad", min_length=2, max_length=80)
+    supervisor_role: str = Field(default="Gram Panchayat Supervisor", min_length=3, max_length=120)
+
+
+@router.get("/production-launch", response_model=APIResponse[Dict[str, Any]])
+async def get_week25_production_launch_status(
+    current_user: AuthenticatedResident = Depends(get_current_user),
+):
+    """
+    Week 25 Final Production Launch & Go-Live Control Plane:
+    Returns v1.0.0-live release readiness across Cloud Run/K8s autoscaling manifests,
+    Google Play AAB/APK packaging, Gemini quota & 4-tier failover redundancy,
+    and Village Supervisor credential handover packets.
+    """
+    return APIResponse(data=launch_ops_service.get_production_launch_report())
+
+
+@router.post("/handover/issue", response_model=APIResponse[Dict[str, Any]], status_code=status.HTTP_201_CREATED)
+async def issue_village_supervisor_handover(
+    payload: SupervisorHandoverRequest,
+    current_user: AuthenticatedResident = Depends(get_current_user),
+):
+    """Issues a zero-plaintext OTP/MFA onboarding handover ticket to a village supervisor team."""
+    packet = launch_ops_service.issue_handover_packet(
+        village_name=payload.village_name,
+        district=payload.district,
+        supervisor_role=payload.supervisor_role,
+        issued_by=str(current_user.user_id),
+    )
+    audit = _record_admin_action(
+        action_type="issue_supervisor_handover",
+        target_entity_id=packet["ticket_id"],
+        supervisor_id=str(current_user.user_id),
+        notes=f"Handover packet issued for {packet['village_name']} ({packet['supervisor_role']})",
+    )
+    return APIResponse(data={**packet, "audit_id": audit["audit_id"]})
