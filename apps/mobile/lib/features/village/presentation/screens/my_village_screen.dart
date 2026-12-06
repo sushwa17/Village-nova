@@ -3,8 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:villagenova/core/theme/app_colors.dart';
 import 'package:villagenova/widgets/stitch_card.dart';
 import 'package:villagenova/widgets/stitch_button.dart';
+import 'package:villagenova/providers/auth_provider.dart';
+import 'package:villagenova/providers/farm_provider.dart';
+import 'package:villagenova/providers/home_provider.dart';
 import 'package:villagenova/providers/village_provider.dart';
 import 'package:villagenova/models/village_feed_model.dart';
+import 'package:villagenova/widgets/ap_village_picker_sheet.dart';
 import 'package:villagenova/features/story_guide/raju_lakshmi_widgets.dart';
 import 'package:villagenova/features/story_guide/story_guide_data.dart';
 import 'package:villagenova/widgets/depth_3d_widgets.dart';
@@ -25,6 +29,43 @@ class _MyVillageScreenState extends ConsumerState<MyVillageScreen> {
     });
   }
 
+  Future<void> _switchVillage() async {
+    final resident = ref.read(authProvider).resident;
+    final chosen = await showApVillagePicker(
+      context,
+      initialDistrict: resident?.district,
+    );
+    if (chosen == null || !mounted) return;
+    await ref.read(authProvider.notifier).updatePersonalInfo(
+          district: chosen.district,
+          villageName: chosen.name,
+          mandal: chosen.mandal,
+          latitude: chosen.latitude,
+          longitude: chosen.longitude,
+          soilType: chosen.soilType,
+        );
+    await Future.wait([
+      ref.read(villageProvider.notifier).fetchVillageFeed(
+            villageId: chosen.id,
+            villageName: chosen.name,
+            district: chosen.district,
+            lat: chosen.latitude,
+            lon: chosen.longitude,
+          ),
+      ref.read(homeProvider.notifier).fetchHomeDashboard(),
+      ref.read(farmProvider.notifier).fetchMyFarm(),
+    ]);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Switched live weather & mandi to ${chosen.name}, ${chosen.district} (Andhra Pradesh).',
+          ),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final villageState = ref.watch(villageProvider);
@@ -34,21 +75,18 @@ class _MyVillageScreenState extends ConsumerState<MyVillageScreen> {
       backgroundColor: AppColors.backgroundLight,
       appBar: AppBar(
         title: const Text(
-          'My Village • గ్రామ వేదిక',
+          'My Village & AP Mandi',
           style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17.5),
         ),
         backgroundColor: AppColors.backgroundLight,
         foregroundColor: AppColors.textPrimary,
         elevation: 0,
         actions: [
-          const Padding(
-            padding: EdgeInsets.only(right: 4),
-            child: Center(
-              child: StoryGuideAppBarButton(
-                screenId: StoryGuideScreenId.myVillage,
-                compact: true,
-              ),
-            ),
+          TextButton.icon(
+            onPressed: _switchVillage,
+            icon: const Icon(Icons.location_on_outlined, size: 16),
+            label: const Text('Change Village', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+            style: TextButton.styleFrom(foregroundColor: AppColors.primaryGreenDark),
           ),
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -127,76 +165,87 @@ class _MyVillageScreenState extends ConsumerState<MyVillageScreen> {
   }
 
   Widget _buildVillageHeader(VillageFeedModel feed) {
-    return StitchCard(
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE8F5E9),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(Icons.holiday_village, color: AppColors.primaryGreen, size: 28),
-              ),
-              const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    return GestureDetector(
+      onTap: _switchVillage,
+      child: StitchCard(
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Row(
                 children: [
-                  Text(
-                    feed.villageName,
-                    style: const TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary,
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE8F5E9),
+                      borderRadius: BorderRadius.circular(12),
                     ),
+                    child: const Icon(Icons.holiday_village, color: AppColors.primaryGreen, size: 28),
                   ),
-                  Text(
-                    '${feed.mandal} Mandal • ${feed.district}',
-                    style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          feed.villageName,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        Text(
+                          '${feed.mandal} • ${feed.district}, Andhra Pradesh',
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
-            ],
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF3F4F6),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFFE5E7EB)),
+            ),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF3F4F6),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: const Color(0xFFE5E7EB)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.verified, size: 14, color: AppColors.primaryGreen),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${feed.bulletins.length} Notices',
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                      ),
+                    ],
+                  ),
                 ),
-                child: Row(
+                const SizedBox(height: 4),
+                const Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.verified, size: 14, color: AppColors.primaryGreen),
-                    const SizedBox(width: 4),
+                    Icon(Icons.sensors, size: 12, color: AppColors.success),
+                    SizedBox(width: 3),
                     Text(
-                      '${feed.bulletins.length} Notices',
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                      'LIVE OPEN-METEO',
+                      style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: AppColors.success),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 4),
-              const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.sensors, size: 12, color: AppColors.success),
-                  SizedBox(width: 3),
-                  Text(
-                    'LIVE REALTIME',
-                    style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: AppColors.success),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -596,7 +645,7 @@ class _MyVillageScreenState extends ConsumerState<MyVillageScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'APMC MANDI RATES (వికారాబాద్ మార్కెట్)',
+              'APMC MANDI RATES (ANDHRA PRADESH)',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w800,

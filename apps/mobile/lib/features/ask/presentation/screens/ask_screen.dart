@@ -9,6 +9,7 @@ import 'package:villagenova/widgets/stitch_badge.dart';
 import 'package:villagenova/widgets/depth_3d_widgets.dart';
 import 'package:villagenova/features/story_guide/raju_lakshmi_widgets.dart';
 import 'package:villagenova/features/story_guide/story_guide_data.dart';
+import 'package:villagenova/features/space/presentation/screens/leaf_doctor_screen.dart';
 import 'package:villagenova/features/voice/presentation/widgets/voice_recorder_sheet.dart';
 import 'package:villagenova/providers/ask_provider.dart';
 import 'package:villagenova/providers/voice_provider.dart';
@@ -185,7 +186,7 @@ class _AskVillageNovaScreenState extends ConsumerState<AskVillageNovaScreen> {
             const SizedBox(width: 8),
             const Flexible(
               child: Text(
-                'Raju & Lakshmi',
+                'VillageNova AI',
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16.5),
               ),
@@ -316,12 +317,12 @@ class _AskVillageNovaScreenState extends ConsumerState<AskVillageNovaScreen> {
 
   Widget _buildQuickPromptsBar() {
     const prompts = [
-      'What should I do today?',
-      'Scholarships for 10th & Inter',
-      'Check mandi prices',
-      'Pest on soybean leaves',
-      'Cattle FMD & feed guide',
-      'PM-KISAN status',
+      'What is the live weather in my village?',
+      'Best fertilizer for Paddy / Chilli',
+      'Andhra Pradesh farmer schemes',
+      'Check AP mandi prices today',
+      'Dairy cattle care & 1962 vet',
+      'Student scholarships in AP',
     ];
 
     return Container(
@@ -611,25 +612,23 @@ class _AskVillageNovaScreenState extends ConsumerState<AskVillageNovaScreen> {
           children: [
             IconButton(
               icon: const Icon(Icons.camera_alt_outlined, color: AppColors.primaryGreen),
-              tooltip: 'Attach Leaf Symptom Scan',
+              tooltip: 'Open Leaf Doctor Photo Scanner',
               onPressed: () {
-                const samplePrompt = 'Pest on soybean leaves: yellow mottling and whiteflies';
-                inputController.text = samplePrompt;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Leaf symptom scan attached — tap Send or edit prompt.')),
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const LeafDoctorScreen()),
                 );
               },
             ),
             IconButton(
               icon: const Icon(Icons.mic_rounded, color: AppColors.primaryGreen),
-              tooltip: 'Open Bhashini Voice Studio',
+              tooltip: 'Voice Assistant',
               onPressed: () => showRajuLakshmiVoiceStudio(context),
             ),
             Expanded(
               child: TextField(
                 controller: inputController,
                 decoration: const InputDecoration(
-                  hintText: 'Ask Raju & Lakshmi...',
+                  hintText: 'Ask anything about crops, weather, AP schemes...',
                   contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 ),
                 onSubmitted: handleSend,

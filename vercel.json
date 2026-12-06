@@ -31,6 +31,12 @@
   ],
   "headers": [
     {
+      "source": "/(index.html|flutter_bootstrap.js|flutter_service_worker.js|main.dart.js|assets/FontManifest.json|assets/fonts/MaterialIcons-Regular.otf)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, must-revalidate" }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" },

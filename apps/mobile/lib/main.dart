@@ -7,9 +7,12 @@ import 'package:villagenova/features/onboarding/presentation/screens/onboarding_
 import 'package:villagenova/features/home/presentation/screens/home_screen.dart';
 import 'package:villagenova/features/ask/presentation/screens/ask_screen.dart';
 import 'package:villagenova/features/space/presentation/screens/my_space_screen.dart';
+import 'package:villagenova/features/space/presentation/screens/leaf_doctor_screen.dart';
 import 'package:villagenova/features/village/presentation/screens/my_village_screen.dart';
 import 'package:villagenova/features/schemes/presentation/screens/schemes_screen.dart';
 import 'package:villagenova/features/schemes/presentation/screens/scheme_tracker_screen.dart';
+import 'package:villagenova/features/profile/presentation/screens/account_screen.dart';
+import 'package:villagenova/providers/auth_provider.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,19 +23,43 @@ void main() {
   );
 }
 
-class VillageNovaApp extends StatefulWidget {
+class VillageNovaApp extends ConsumerStatefulWidget {
   const VillageNovaApp({super.key});
 
   @override
-  State<VillageNovaApp> createState() => _VillageNovaAppState();
+  ConsumerState<VillageNovaApp> createState() => _VillageNovaAppState();
 }
 
-class _VillageNovaAppState extends State<VillageNovaApp> {
-  // Navigation State for Prototype
-  String _currentScreen = 'welcome'; // welcome -> phone_auth -> onboarding -> home
+class _VillageNovaAppState extends ConsumerState<VillageNovaApp> {
+  // Navigation flow: welcome -> phone_auth -> onboarding (optional) -> home
+  String _currentScreen = 'welcome';
+
+  @override
+  void initState() {
+    super.initState();
+    final initialAuth = ref.read(authProvider);
+    if (initialAuth.status == AuthStatus.authenticated &&
+        initialAuth.resident != null) {
+      _currentScreen = 'home';
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    // Automatically open personalized Home when a returning member's session restores,
+    // and return to Welcome when signed out.
+    ref.listen<AuthState>(authProvider, (prev, next) {
+      if (prev?.status != AuthStatus.authenticated &&
+          next.status == AuthStatus.authenticated &&
+          next.resident != null &&
+          _currentScreen == 'welcome') {
+        setState(() => _currentScreen = 'home');
+      } else if (next.status == AuthStatus.unauthenticated &&
+          _currentScreen == 'home') {
+        setState(() => _currentScreen = 'welcome');
+      }
+    });
+
     return MaterialApp(
       title: 'VillageNova',
       debugShowCheckedModeBanner: false,
@@ -51,6 +78,7 @@ class _VillageNovaAppState extends State<VillageNovaApp> {
               key: const ValueKey('phone_auth'),
               child: PhoneAuthScreen(
                 onAuthSuccess: () => setState(() => _currentScreen = 'onboarding'),
+                onDirectHome: () => setState(() => _currentScreen = 'home'),
               ),
             ),
           if (_currentScreen == 'onboarding')
@@ -67,6 +95,9 @@ class _VillageNovaAppState extends State<VillageNovaApp> {
                 builder: (homeContext) => HomeScreen(
                   onOpenAskAI: () => Navigator.of(homeContext).push(
                     MaterialPageRoute(builder: (_) => const AskVillageNovaScreen()),
+                  ),
+                  onOpenLeafDoctor: () => Navigator.of(homeContext).push(
+                    MaterialPageRoute(builder: (_) => const LeafDoctorScreen()),
                   ),
                   onOpenMySpace: () => Navigator.of(homeContext).push(
                     MaterialPageRoute(builder: (_) => const MySpaceScreen(initialTab: 0)),
@@ -85,6 +116,13 @@ class _VillageNovaAppState extends State<VillageNovaApp> {
                   ),
                   onOpenNotifications: () => Navigator.of(homeContext).push(
                     MaterialPageRoute(builder: (_) => const SchemeTrackerScreen(initialTab: 1)),
+                  ),
+                  onOpenAccount: () => Navigator.of(homeContext).push(
+                    MaterialPageRoute(
+                      builder: (_) => AccountScreen(
+                        onSignedOut: () => setState(() => _currentScreen = 'welcome'),
+                      ),
+                    ),
                   ),
                 ),
               ),

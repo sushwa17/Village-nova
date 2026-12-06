@@ -14,6 +14,8 @@ from app.models.farm import Farm, Crop
 from app.models.task import Task
 from app.schemas.resident import ResidentProfileOut, OnboardingRequest
 from app.schemas.common import APIResponse
+from app.services.accounts import account_service
+from app.services.ap_villages import lookup_ap_village
 from app.services.golden_path import golden_path_service
 
 logger = logging.getLogger(__name__)
@@ -127,25 +129,56 @@ async def complete_onboarding(
         user_uuid = uuid.uuid4()
 
     now = datetime.now(timezone.utc)
-    default_village_id = payload.village_id or uuid.UUID("3fa85f64-5717-4562-b3fc-2c963f66afa6")
-    resolved_village_name = payload.village_name or "Ananthagiri"
+    raw_vname = payload.village_name or "Guntur"
+    ap_entry = lookup_ap_village(village_name=raw_vname)
+    default_village_id = payload.village_id or (
+        ap_entry["id"] if ap_entry else uuid.UUID("3fa85f64-5717-4562-b3fc-2c963f66afa6")
+    )
+    resolved_village_name = ap_entry["name"] if ap_entry else raw_vname.split("(")[0].strip()
+    resolved_district = ap_entry["district"] if ap_entry else (
+        raw_vname.split("(")[1].split(")")[0].strip() if "(" in raw_vname else "Guntur"
+    )
+    resolved_state = ap_entry["state"] if ap_entry else "Andhra Pradesh"
     _DEMO_PROFILES[str(user_uuid)] = {
         "full_name": payload.full_name,
         "phone_number": current_user.phone or "+919876543210",
         "village_id": default_village_id,
-        "village_name": resolved_village_name,
-        "preferred_language": payload.preferred_language,
-        "verified_badge": False,
+        "village_name": payload.village_name or resolved_village_name,
+        "district": resolved_district,
+        "state": resolved_state,
+        "latitude": ap_entry["latitude"] if ap_entry else None,
+        "longitude": ap_entry["longitude"] if ap_entry else None,
+        "preferred_language": payload.preferred_language or "en",
+        "verified_badge": True,
         "roles": payload.roles,
         "land_acres": float(payload.farm.land_acres) if payload.farm else 2.5,
+        "soil_type": payload.farm.soil_type if payload.farm else (ap_entry["soil_type"] if ap_entry else "black"),
         "water_source": payload.farm.water_source if payload.farm else "borewell",
-        "crop_name": payload.farm.main_crop if payload.farm else "Soybean",
+        "crop_name": payload.farm.main_crop if payload.farm else (ap_entry["major_crops"][0] if ap_entry else "Paddy"),
         "crop_stage": "vegetative",
         "created_at": now,
     }
+    account_service.upsert_profile(
+        user_id=str(user_uuid),
+        updates={
+            "full_name": payload.full_name,
+            "phone_number": current_user.phone,
+            "village_name": resolved_village_name,
+            "district": resolved_district,
+            "latitude": ap_entry["latitude"] if ap_entry else None,
+            "longitude": ap_entry["longitude"] if ap_entry else None,
+            "preferred_language": payload.preferred_language or "en",
+            "roles": payload.roles,
+            "land_acres": float(payload.farm.land_acres) if payload.farm else 2.5,
+            "soil_type": payload.farm.soil_type if payload.farm else None,
+            "water_source": payload.farm.water_source if payload.farm else "borewell",
+            "primary_crop": payload.farm.main_crop if payload.farm else "Paddy",
+        },
+        existing_claims=current_user.profile_claims,
+    )
     golden_path_service.reset_for_onboarding(
         str(user_uuid),
-        crop_name=payload.farm.main_crop if payload.farm else "Soybean",
+        crop_name=payload.farm.main_crop if payload.farm else "Paddy",
     )
 
     if not db:

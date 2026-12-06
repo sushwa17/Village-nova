@@ -9,6 +9,7 @@ import 'package:villagenova/providers/education_provider.dart';
 import 'package:villagenova/models/farm_model.dart';
 import 'package:villagenova/features/space/presentation/screens/my_livestock_view.dart';
 import 'package:villagenova/features/space/presentation/screens/my_education_view.dart';
+import 'package:villagenova/features/space/presentation/screens/leaf_doctor_screen.dart';
 import 'package:villagenova/features/story_guide/raju_lakshmi_widgets.dart';
 import 'package:villagenova/features/story_guide/story_guide_data.dart';
 import 'package:villagenova/widgets/depth_3d_widgets.dart';
@@ -697,7 +698,9 @@ class _MySpaceScreenState extends ConsumerState<MySpaceScreen> {
             icon: Icons.camera_alt_outlined,
             label: 'Leaf Doctor',
             color: const Color(0xFF2563EB),
-            onTap: () => _showLogObservationBottomSheet(context),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const LeafDoctorScreen()),
+            ),
           ),
         ),
       ],
@@ -1125,138 +1128,6 @@ class _MySpaceScreenState extends ConsumerState<MySpaceScreen> {
                       if (mounted) {
                         messenger.showSnackBar(
                           SnackBar(content: Text('Expense of ₹$amount recorded!')),
-                        );
-                      }
-                    },
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  void _showLogObservationBottomSheet(BuildContext context) {
-    final noteController = TextEditingController(
-      text: 'Yellow mosaic mottling on lower leaves with small whiteflies.',
-    );
-    String healthStatus = 'yellowing';
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (modalCtx, setModalState) {
-            return Padding(
-              padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 20,
-                bottom: MediaQuery.of(modalCtx).viewInsets.bottom + 20,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'AI Leaf Crop Doctor',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
-                  ),
-                  const SizedBox(height: 14),
-                  Container(
-                    height: 96,
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF3F4F6),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFE5E7EB)),
-                    ),
-                    child: const Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.camera_alt, size: 28, color: AppColors.textMuted),
-                          SizedBox(height: 4),
-                          Text(
-                            'Camera Leaf Scan Ready (Soybean JS-335)',
-                            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  const Text('Observed Symptom Preset', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      ChoiceChip(
-                        label: const Text('Healthy'),
-                        selected: healthStatus == 'healthy',
-                        selectedColor: const Color(0xFFDCFCE7),
-                        onSelected: (val) => setModalState(() {
-                          healthStatus = 'healthy';
-                          noteController.text = 'Healthy dark green leaf canopy with no spots.';
-                        }),
-                      ),
-                      ChoiceChip(
-                        label: const Text('Yellowing / Whitefly'),
-                        selected: healthStatus == 'yellowing',
-                        selectedColor: const Color(0xFFFEF3C7),
-                        onSelected: (val) => setModalState(() {
-                          healthStatus = 'yellowing';
-                          noteController.text = 'Yellow mosaic mottling on lower leaves with small whiteflies.';
-                        }),
-                      ),
-                      ChoiceChip(
-                        label: const Text('Caterpillar Holes'),
-                        selected: healthStatus == 'pest_detected',
-                        selectedColor: const Color(0xFFFEE2E2),
-                        onSelected: (val) => setModalState(() {
-                          healthStatus = 'pest_detected';
-                          noteController.text = 'Chewed leaf margins and caterpillar feeding holes on upper leaves.';
-                        }),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: noteController,
-                    maxLines: 2,
-                    decoration: const InputDecoration(
-                      labelText: 'Observed Leaf / Pod Symptoms',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  StitchButton(
-                    text: 'Diagnose with Leaf Doctor',
-                    onPressed: () async {
-                      final navigator = Navigator.of(ctx);
-                      final messenger = ScaffoldMessenger.of(context);
-                      final diag = await ref.read(farmProvider.notifier).diagnoseLeaf(
-                            symptomText: noteController.text.isNotEmpty
-                                ? noteController.text
-                                : 'Routine canopy inspection',
-                            severityHint: healthStatus,
-                          );
-                      if (ctx.mounted) {
-                        navigator.pop();
-                      }
-                      if (mounted && diag != null) {
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Leaf Doctor: ${diag.diseaseOrPestName} (${diag.severityLevel.toUpperCase()})',
-                            ),
-                          ),
                         );
                       }
                     },

@@ -72,7 +72,11 @@ async def ask_villagenova(
     conversation_manager.validate_message(payload.message)
 
     # 2. Context Building & Session Provisions
-    context = await build_resident_context(current_user.user_id, db)
+    context = await build_resident_context(
+        current_user.user_id,
+        db,
+        profile_claims=current_user.profile_claims,
+    )
     if payload.language:
         context["language"] = payload.language
 

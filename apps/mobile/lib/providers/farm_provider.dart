@@ -71,10 +71,11 @@ class FarmNotifier extends StateNotifier<FarmState> {
 
   Future<LeafDoctorDiagnosisModel?> diagnoseLeaf({
     required String symptomText,
-    String cropName = 'Soybean',
+    String cropName = 'Paddy',
     String? affectedOrgan,
     String? severityHint,
     String? imageBase64,
+    String imageMimeType = 'image/jpeg',
   }) async {
     state = state.copyWith(isDiagnosing: true);
     LeafDoctorDiagnosisModel? diagnosis;
@@ -87,7 +88,8 @@ class FarmNotifier extends StateNotifier<FarmState> {
           'symptom_text': symptomText,
           'affected_organ': affectedOrgan,
           'severity_hint': severityHint,
-          'image_base64': imageBase64,
+          if (imageBase64 != null && imageBase64.isNotEmpty) 'image_base64': imageBase64,
+          'image_mime_type': imageMimeType,
           'save_observation': true,
         },
       );

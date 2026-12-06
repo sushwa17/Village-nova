@@ -8,3 +8,4 @@ google-genai==1.2.0
 python-dotenv==1.0.1
 pyjwt[crypto]==2.9.0
 redis==5.1.0
+pillow>=10.4.0

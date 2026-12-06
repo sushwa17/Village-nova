@@ -96,7 +96,11 @@ async def voice_ask_roundtrip(
 
     # 2. Context + AI Orchestrator Stage
     ai_start = time.perf_counter()
-    context = await build_resident_context(current_user.user_id, db)
+    context = await build_resident_context(
+        current_user.user_id,
+        db,
+        profile_claims=current_user.profile_claims,
+    )
     context["language"] = asr_res.detected_language
 
     session = conversation_manager.get_or_create_session(

@@ -20,8 +20,8 @@ class VillageState {
     this.status = VillageStatus.initial,
     this.feed,
     this.selectedCategory = 'all',
-    this.selectedScenario = 'default',
-    this.summaryLanguage = 'te',
+    this.selectedScenario = 'live',
+    this.summaryLanguage = 'en',
     this.isPostingNotice = false,
     this.realtimeActive = true,
     this.errorMessage,
@@ -185,10 +185,31 @@ class VillageNotifier extends StateNotifier<VillageState> {
     };
   }
 
-  Future<void> fetchVillageFeed({String villageId = '3fa85f64-5717-4562-b3fc-2c963f66afa6'}) async {
-    state = state.copyWith(status: VillageStatus.loading);
+  Future<void> fetchVillageFeed({
+    String? villageId,
+    String? villageName,
+    String? district,
+    double? lat,
+    double? lon,
+  }) async {
+    final resident = ref.read(authProvider).resident;
+    final effectiveId = villageId ?? resident?.villageId ?? 'ap_guntur';
+    final effectiveName = villageName ?? resident?.villageName ?? 'Guntur';
+    final effectiveDistrict = district ?? resident?.district ?? 'Guntur';
+    final effectiveLat = lat ?? resident?.latitude;
+    final effectiveLon = lon ?? resident?.longitude;
+
+    state = state.copyWith(status: VillageStatus.loading, selectedScenario: 'live');
     try {
-      final response = await apiClient.dio.get('/villages/$villageId/feed');
+      final response = await apiClient.dio.get(
+        '/villages/$effectiveId/feed',
+        queryParameters: {
+          'village_name': effectiveName,
+          'district': effectiveDistrict,
+          if (effectiveLat != null) 'lat': effectiveLat,
+          if (effectiveLon != null) 'lon': effectiveLon,
+        },
+      );
       if (response.statusCode == 200 && response.data['data'] != null) {
         final model = VillageFeedModel.fromJson(response.data['data'] as Map<String, dynamic>);
         state = state.copyWith(status: VillageStatus.loaded, feed: model);
@@ -202,13 +223,24 @@ class VillageNotifier extends StateNotifier<VillageState> {
 
   Future<void> simulateWeatherScenario(
     String scenario, {
-    String villageId = '3fa85f64-5717-4562-b3fc-2c963f66afa6',
+    String? villageId,
   }) async {
+    final resident = ref.read(authProvider).resident;
+    final effectiveId = villageId ?? state.feed?.villageId ?? resident?.villageId ?? 'ap_guntur';
+    final effectiveName = state.feed?.villageName ?? resident?.villageName ?? 'Guntur';
+    final effectiveDistrict = state.feed?.district ?? resident?.district ?? 'Guntur';
+
     state = state.copyWith(selectedScenario: scenario);
     try {
       final response = await apiClient.dio.get(
-        '/villages/$villageId/weather',
-        queryParameters: {'scenario': scenario},
+        '/villages/$effectiveId/weather',
+        queryParameters: {
+          'scenario': scenario,
+          'village_name': effectiveName,
+          'district': effectiveDistrict,
+          if (resident?.latitude != null) 'lat': resident!.latitude,
+          if (resident?.longitude != null) 'lon': resident!.longitude,
+        },
       );
       if (response.statusCode == 200 && response.data['data'] != null && state.feed != null) {
         final weatherModel = VillageWeatherModel.fromJson(response.data['data'] as Map<String, dynamic>);

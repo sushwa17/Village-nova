@@ -13,6 +13,8 @@ from __future__ import annotations
 import logging
 import os
 import sys
+import time
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
@@ -22,10 +24,11 @@ from app.schemas.village import (
     VillageWeatherOut,
     WeatherHourOut,
 )
+from app.services.ap_villages import resolve_ap_coordinates
 
 logger = logging.getLogger(__name__)
 
-# Geo-coordinates calibrated to Telangana / Deccan rural mandals
+# Geo-coordinates calibrated to legacy test villages (Vikarabad) + Andhra Pradesh resolver
 VILLAGE_COORDS: Dict[str, Tuple[float, float]] = {
     "ananthagiri": (17.3100, 77.8600),
     "dharur": (17.2890, 77.7750),
@@ -37,11 +40,32 @@ VILLAGE_COORDS: Dict[str, Tuple[float, float]] = {
 }
 
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
+_LIVE_WEATHER_CACHE: Dict[str, Tuple[float, Dict[str, Any]]] = {}
+_WEATHER_CACHE_TTL_SECONDS = 600.0  # 10-minute live weather cache per village coordinate
+_IST = timezone(timedelta(hours=5, minutes=30))
 
 
-def resolve_village_coordinates(village_name: str) -> Tuple[float, float]:
-    """Resolves WGS84 lat/lon for known Telangana villages; defaults to Ananthagiri."""
+def resolve_village_coordinates(
+    village_name: str,
+    district: Optional[str] = None,
+    latitude: Optional[float] = None,
+    longitude: Optional[float] = None,
+) -> Tuple[float, float]:
+    """Resolves WGS84 lat/lon for ANY Andhra Pradesh village (all 26 districts + geocoded) or legacy village."""
+    if latitude is not None and longitude is not None and -90 <= latitude <= 90 and -180 <= longitude <= 180:
+        return (round(float(latitude), 4), round(float(longitude), 4))
+
     key = (village_name or "Ananthagiri").strip().lower()
+    # Keep exact legacy match when district isn't an AP district (preserves unit tests)
+    if not district:
+        for name, coords in VILLAGE_COORDS.items():
+            if name == key or (name in key and name != "ananthagiri"):
+                return coords
+
+    ap_coords = resolve_ap_coordinates(village_name=village_name, district=district)
+    if ap_coords:
+        return ap_coords
+
     for name, coords in VILLAGE_COORDS.items():
         if name in key:
             return coords
@@ -202,12 +226,30 @@ def parse_open_meteo_response(
     w_code = int(current.get("weather_code", 2))
     cond_label, _ = _weather_code_to_label(w_code)
 
-    times = hourly_raw.get("time", [])[:5]
-    temps = hourly_raw.get("temperature_2m", [])[:5]
-    probs = hourly_raw.get("precipitation_probability", [])[:5]
-    precips = hourly_raw.get("precipitation", [])[:5]
-    winds = hourly_raw.get("wind_speed_10m", [])[:5]
-    codes = hourly_raw.get("weather_code", [])[:5]
+    all_times = hourly_raw.get("time", [])
+    all_temps = hourly_raw.get("temperature_2m", [])
+    all_probs = hourly_raw.get("precipitation_probability", [])
+    all_precips = hourly_raw.get("precipitation", [])
+    all_winds = hourly_raw.get("wind_speed_10m", [])
+    all_codes = hourly_raw.get("weather_code", [])
+
+    # When Open-Meteo returns a full 24h-48h hourly array, start from the CURRENT IST hour
+    # (not midnight 00:00!) so temperature, rain risk, and spray windows match live conditions.
+    start_idx = 0
+    if len(all_times) > 5:
+        now_ist = datetime.now(_IST)
+        current_hour_prefix = now_ist.strftime("%Y-%m-%dT%H")
+        for i, ts in enumerate(all_times):
+            if str(ts).startswith(current_hour_prefix) or str(ts) >= current_hour_prefix:
+                start_idx = i
+                break
+
+    times = all_times[start_idx : start_idx + 5]
+    temps = all_temps[start_idx : start_idx + 5]
+    probs = all_probs[start_idx : start_idx + 5]
+    precips = all_precips[start_idx : start_idx + 5]
+    winds = all_winds[start_idx : start_idx + 5]
+    codes = all_codes[start_idx : start_idx + 5]
 
     hourly_items: List[WeatherHourOut] = []
     max_prob = 0
@@ -380,18 +422,21 @@ def build_simulated_weather(
 
 
 async def get_localized_weather(
-    village_name: str = "Ananthagiri",
-    crop_name: str = "Soybean",
+    village_name: str = "Guntur",
+    crop_name: str = "Paddy",
     crop_stage: str = "vegetative",
     scenario: Optional[str] = None,
     use_live_api: bool = True,
+    district: Optional[str] = None,
+    latitude: Optional[float] = None,
+    longitude: Optional[float] = None,
 ) -> VillageWeatherOut:
     """
     Async weather service entrypoint.
-    Queries Open-Meteo when live API is enabled and not in explicit simulation or pytest mode,
-    otherwise delivers deterministic calibrated forecasts with IMD spray safety triggers.
+    Queries live Open-Meteo forecast grid (with 10-min per-coordinate cache) for ANY
+    Andhra Pradesh village when not in explicit simulation or pytest mode.
     """
-    if scenario and scenario.lower() != "live":
+    if scenario and scenario.lower() not in ("live", "default_live"):
         return build_simulated_weather(
             village_name=village_name,
             scenario=scenario,
@@ -401,21 +446,41 @@ async def get_localized_weather(
 
     is_testing = os.getenv("TESTING", "").lower() in ("true", "1") or "pytest" in sys.modules
     if use_live_api and not is_testing:
-        lat, lon = resolve_village_coordinates(village_name)
+        lat, lon = resolve_village_coordinates(
+            village_name,
+            district=district,
+            latitude=latitude,
+            longitude=longitude,
+        )
+        cache_key = f"{round(lat, 2)}:{round(lon, 2)}"
+        now_mono = time.monotonic()
+        cached_entry = _LIVE_WEATHER_CACHE.get(cache_key)
+        if cached_entry and (now_mono - cached_entry[0]) < _WEATHER_CACHE_TTL_SECONDS:
+            return parse_open_meteo_response(
+                cached_entry[1],
+                village_name=village_name,
+                lat=lat,
+                lon=lon,
+                crop_name=crop_name,
+                crop_stage=crop_stage,
+            )
+
         params = {
             "latitude": lat,
             "longitude": lon,
-            "current": "temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code",
+            "current": "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,wind_speed_10m,weather_code",
             "hourly": "temperature_2m,precipitation_probability,precipitation,wind_speed_10m,weather_code",
-            "forecast_days": 1,
+            "forecast_days": 2,
             "timezone": "Asia/Kolkata",
         }
         try:
-            async with httpx.AsyncClient(timeout=2.5) as client:
+            async with httpx.AsyncClient(timeout=6.0) as client:
                 resp = await client.get(OPEN_METEO_URL, params=params)
                 if resp.status_code == 200:
+                    raw_json = resp.json()
+                    _LIVE_WEATHER_CACHE[cache_key] = (now_mono, raw_json)
                     return parse_open_meteo_response(
-                        resp.json(),
+                        raw_json,
                         village_name=village_name,
                         lat=lat,
                         lon=lon,
@@ -423,7 +488,7 @@ async def get_localized_weather(
                         crop_stage=crop_stage,
                     )
         except Exception as err:
-            logger.info(f"Open-Meteo live lookup unavailable, falling back cleanly: {err}")
+            logger.warning(f"Open-Meteo live lookup unavailable for {village_name} ({lat},{lon}): {err}")
 
     return build_simulated_weather(
         village_name=village_name,
@@ -435,10 +500,13 @@ async def get_localized_weather(
 
 async def get_dynamic_spray_advisory(
     village_id: str,
-    village_name: str = "Ananthagiri",
-    crop_name: str = "Soybean",
+    village_name: str = "Guntur",
+    crop_name: str = "Paddy",
     crop_stage: str = "vegetative",
     scenario: Optional[str] = None,
+    district: Optional[str] = None,
+    latitude: Optional[float] = None,
+    longitude: Optional[float] = None,
 ) -> SprayAdvisoryOut:
     """Returns standalone spray-trigger evaluation card with IMD rain-fastness metadata."""
     weather = await get_localized_weather(
@@ -446,13 +514,16 @@ async def get_dynamic_spray_advisory(
         crop_name=crop_name,
         crop_stage=crop_stage,
         scenario=scenario,
+        district=district,
+        latitude=latitude,
+        longitude=longitude,
     )
     return SprayAdvisoryOut(
         village_id=village_id,
         village_name=weather.village_name,
         crop_name=crop_name,
         crop_stage=crop_stage,
-        scenario=scenario or "default",
+        scenario=scenario or "live",
         spray_risk_level=weather.spray_risk_level,
         spray_action=weather.spray_action,
         is_spray_safe_now=weather.spray_action == "SPRAY_ALLOWED",

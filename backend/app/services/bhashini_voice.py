@@ -43,6 +43,19 @@ MAX_TTS_CACHE_SIZE = 256
 
 SUPPORTED_VOICE_LANGUAGES: List[VoiceLanguageOptionOut] = [
     VoiceLanguageOptionOut(
+        code="en",
+        name="English",
+        native_name="English",
+        bhashini_source_code="en",
+        raju_voice_label="Raju (Farm, Weather & Dairy)",
+        lakshmi_voice_label="Lakshmi (Schemes, Village & Learning)",
+        sample_prompts=[
+            "What is the live weather and spray advice for my village?",
+            "Which Andhra Pradesh farmer schemes am I eligible for?",
+            "How do I treat yellow spots or blight on Paddy and Chilli leaves?",
+        ],
+    ),
+    VoiceLanguageOptionOut(
         code="te",
         name="Telugu",
         native_name="తెలుగు",
@@ -50,9 +63,9 @@ SUPPORTED_VOICE_LANGUAGES: List[VoiceLanguageOptionOut] = [
         raju_voice_label="రాజు (మగ గొంతు • పొలం మిత్రుడు)",
         lakshmi_voice_label="లక్ష్మి (ఆడ గొంతు • గ్రామ సహాయకురాలు)",
         sample_prompts=[
-            "ఈరోజు నా సోయాబీన్ పొలంలో ఏమి చేయాలి?",
-            "10వ తరగతి & ఇంటర్ విద్యార్థులకు స్కాలర్‌షిప్‌లు చెప్పండి",
-            "గేదెకు FMD టీకా ఎప్పుడు వేయించాలి?",
+            "ఈరోజు నా గ్రామంలో వాతావరణం మరియు పంట పనులు ఏమిటి?",
+            "ఆంధ్రప్రదేశ్ రైతు పథకాలు మరియు స్కాలర్‌షిప్‌లు చెప్పండి",
+            "వరి మరియు మిరప ఆకుల మచ్చలకు పరిష్కారం ఏమిటి?",
         ],
     ),
     VoiceLanguageOptionOut(
@@ -63,22 +76,21 @@ SUPPORTED_VOICE_LANGUAGES: List[VoiceLanguageOptionOut] = [
         raju_voice_label="राजू (पुरुष आवाज़ • खेती साथी)",
         lakshmi_voice_label="लक्ष्मी (महिला आवाज़ • योजना साथी)",
         sample_prompts=[
-            "आज मेरे सोयाबीन खेत में क्या काम करना चाहिए?",
-            "छात्रवृत्ति और एग्री-पॉलिटेक्निक की जानकारी दें",
-            "भैंस का दूध बढ़ाने के लिए चारा क्या दें?",
+            "आज मेरे गाँव का मौसम और फसल सलाह क्या है?",
+            "किसान योजनाओं और छात्रवृत्ति की जानकारी दें",
+            "धान और मिर्च के पत्तों पर धब्बों का इलाज क्या है?",
         ],
     ),
     VoiceLanguageOptionOut(
-        code="en",
-        name="English",
-        native_name="English",
-        bhashini_source_code="en",
-        raju_voice_label="Raju (Warm Male • Farm & Dairy)",
-        lakshmi_voice_label="Lakshmi (Warm Female • Schemes & Learning)",
+        code="ta",
+        name="Tamil",
+        native_name="தமிழ்",
+        bhashini_source_code="ta",
+        raju_voice_label="ராஜு (விவசாய நண்பர்)",
+        lakshmi_voice_label="லட்சுமி (திட்ட வழிகாட்டி)",
         sample_prompts=[
-            "What should I do on my soybean farm today?",
-            "Which scholarships can a girl student in Inter apply for?",
-            "Check today's mandi prices and spray window",
+            "இன்று என் கிராமத்தின் வானிலை மற்றும் விவசாய ஆலோசனை என்ன?",
+            "மாணவர்களுக்கான கல்வி உதவித்தொகை விவரங்கள்",
         ],
     ),
     VoiceLanguageOptionOut(
@@ -89,7 +101,7 @@ SUPPORTED_VOICE_LANGUAGES: List[VoiceLanguageOptionOut] = [
         raju_voice_label="ರಾಜು (ಕೃಷಿ ಮಿತ್ರ)",
         lakshmi_voice_label="ಲಕ್ಷ್ಮಿ (ಗ್ರಾಮ ಮಾರ್ಗದರ್ಶಿ)",
         sample_prompts=[
-            "ಇಂದು ನನ್ನ ಹೊಲದಲ್ಲಿ ಯಾವ ಕೆಲಸ ಮಾಡಬೇಕು?",
+            "ಇಂದು ನನ್ನ ಗ್ರಾಮದ ಹವಾಮಾನ ಮತ್ತು ಬೆಳೆ ಸಲಹೆ ಏನು?",
             "ರೈತ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ವಿದ್ಯಾರ್ಥಿವೇತನ ಮಾಹಿತಿ ನೀಡಿ",
         ],
     ),
@@ -101,20 +113,8 @@ SUPPORTED_VOICE_LANGUAGES: List[VoiceLanguageOptionOut] = [
         raju_voice_label="राजू (शेती मित्र)",
         lakshmi_voice_label="लक्ष्मी (योजना मार्गदर्शक)",
         sample_prompts=[
-            "आज माझ्या सोयाबीन शेतात काय काम करावे?",
+            "आज माझ्या गावातील हवामान आणि पीक सल्ला काय आहे?",
             "विद्यार्थ्यांसाठी शिष्यवृत्ती माहिती सांगा",
-        ],
-    ),
-    VoiceLanguageOptionOut(
-        code="ta",
-        name="Tamil",
-        native_name="தமிழ்",
-        bhashini_source_code="ta",
-        raju_voice_label="ராஜு (விவசாய நண்பர்)",
-        lakshmi_voice_label="லட்சுமி (திட்ட வழிகாட்டி)",
-        sample_prompts=[
-            "இன்று என் வயலில் என்ன வேலை செய்ய வேண்டும்?",
-            "மாணவர்களுக்கான கல்வி உதவித்தொகை விவரங்கள்",
         ],
     ),
 ]
@@ -123,8 +123,8 @@ VALID_LANG_CODES = {lang.code for lang in SUPPORTED_VOICE_LANGUAGES}
 
 
 def normalize_voice_language(raw: Optional[str]) -> str:
-    code = (raw or "te").strip().lower()[:2]
-    return code if code in VALID_LANG_CODES else "te"
+    code = (raw or "en").strip().lower()[:2]
+    return code if code in VALID_LANG_CODES else "en"
 
 
 def select_voice_speaker(text: str, requested_speaker: str = "auto") -> Tuple[str, str]:
@@ -277,7 +277,7 @@ class BhashiniVoiceService:
 
     def get_languages(self) -> VoiceLanguagesResponse:
         return VoiceLanguagesResponse(
-            default_language="te",
+            default_language="en",
             bhashini_live_configured=self.bhashini_live_configured,
             supported_languages=SUPPORTED_VOICE_LANGUAGES,
         )

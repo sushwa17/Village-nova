@@ -6,7 +6,6 @@ from datetime import datetime, timezone, timedelta
 import uuid
 
 from app.core.database import get_db
-from app.models.resident import Village
 from app.models.village import VillageUpdate
 from app.schemas.resident import VillageOut
 from app.schemas.village import (
@@ -30,6 +29,11 @@ from app.services.bulletin_ai import (
 )
 from app.services.weather import get_localized_weather, get_dynamic_spray_advisory
 from app.services.mandi import get_agmarknet_mandi_prices, recommend_best_mandi_hub
+from app.services.ap_villages import (
+    list_ap_districts,
+    lookup_ap_village,
+    search_ap_villages,
+)
 
 router = APIRouter(prefix="/villages", tags=["Villages"])
 village_alerts_router = APIRouter(prefix="/village", tags=["My Village Alerts"])
@@ -139,64 +143,105 @@ _DEMO_BULLETINS: List[dict] = [
 ]
 
 
-def _resolve_village_metadata(village_id: str) -> tuple[str, str, str]:
-    """Resolves village name, mandal, and district from curated seeds."""
+def _resolve_village_metadata(
+    village_id: str,
+    village_name: Optional[str] = None,
+    district: Optional[str] = None,
+) -> tuple[str, str, str, Optional[float], Optional[float]]:
+    """Resolves village name, mandal, district, lat, lon across all 26 AP districts + legacy seeds."""
+    # 1. Check legacy UUIDs first so existing automated tests keep exact fixtures
     for v in DEFAULT_VILLAGES:
         if str(v["id"]) == village_id:
-            return v["name"], v["mandal"], v["district"]
-    return "Ananthagiri", "Vikarabad", "Vikarabad"
+            return v["name"], v["mandal"], v["district"], None, None
+
+    # 2. Check Andhra Pradesh 26-district catalog & live geocoded villages
+    ap_entry = lookup_ap_village(
+        village_id=village_id,
+        village_name=village_name,
+        district=district,
+    )
+    if ap_entry:
+        return (
+            ap_entry["name"],
+            ap_entry["mandal"],
+            ap_entry["district"],
+            float(ap_entry["latitude"]),
+            float(ap_entry["longitude"]),
+        )
+
+    if village_name:
+        return village_name.strip(), village_name.strip(), (district or "Andhra Pradesh"), None, None
+
+    # Default to Guntur, Andhra Pradesh
+    default_ap = lookup_ap_village(village_name="Guntur", district="Guntur")
+    if default_ap:
+        return (
+            default_ap["name"],
+            default_ap["mandal"],
+            default_ap["district"],
+            float(default_ap["latitude"]),
+            float(default_ap["longitude"]),
+        )
+    return "Guntur", "Guntur", "Guntur", 16.3067, 80.4365
 
 
 def _get_demo_mandi_prices(commodity: Optional[str] = None) -> List[MandiPriceOut]:
     return get_agmarknet_mandi_prices(commodity=commodity)
 
 
+@router.get("/districts", response_model=APIResponse[List[dict]])
+async def list_andhra_pradesh_districts():
+    """
+    Returns all 26 official districts of Andhra Pradesh with soil profiles,
+    major crops, primary APMC mandis, and curated mandal/village counts.
+    """
+    districts = list_ap_districts()
+    return APIResponse(
+        message=f"Loaded all {len(districts)} Andhra Pradesh districts",
+        data=districts,
+    )
+
+
 @router.get("", response_model=APIResponse[List[VillageOut]])
 async def list_villages(
-    q: Optional[str] = Query(None, description="Search query by village name or mandal"),
-    db: AsyncSession = Depends(get_db)
+    q: Optional[str] = Query(None, description="Search query by village name, mandal, district, or pincode"),
+    district: Optional[str] = Query(None, description="Filter by Andhra Pradesh district name (all 26 supported)"),
+    limit: int = Query(100, ge=1, le=250, description="Max villages to return"),
+    db: AsyncSession = Depends(get_db),
 ):
     """
-    Returns verified village listings for resident onboarding and community feeds.
-    Resilient to database absence or empty table states by returning regional seeds.
+    Returns Andhra Pradesh villages across all 26 districts (~195 curated mandals/villages)
+    plus live Open-Meteo geocoding search for any of AP's 17,000+ villages.
     """
-    villages_list: List[VillageOut] = []
+    ap_matches = await search_ap_villages(q=q, district=district, limit=limit)
+    villages_list: List[VillageOut] = [
+        VillageOut(
+            id=item["id"],
+            name=item["name"],
+            mandal=item["mandal"],
+            district=item["district"],
+            state=item["state"],
+            pincode=item.get("pincode"),
+            latitude=item.get("latitude"),
+            longitude=item.get("longitude"),
+            soil_type=item.get("soil_type"),
+            major_crops=item.get("major_crops", []),
+            apmc_mandi=item.get("apmc_mandi"),
+        )
+        for item in ap_matches
+    ]
 
-    if db:
-        try:
-            stmt = select(Village)
-            if q:
-                stmt = stmt.where(Village.name.ilike(f"%{q}%") | Village.mandal.ilike(f"%{q}%"))
-            result = await db.execute(stmt)
-            db_villages = result.scalars().all()
-            if db_villages:
-                villages_list = [
-                    VillageOut(
-                        id=v.id,
-                        name=v.name,
-                        mandal=v.mandal,
-                        district=v.district,
-                        state=v.state,
-                        pincode=v.pincode
-                    )
-                    for v in db_villages
-                ]
-        except Exception:
-            villages_list = []
-
-    if not villages_list:
-        filtered = DEFAULT_VILLAGES
-        if q:
-            q_lower = q.lower()
-            filtered = [
-                v for v in DEFAULT_VILLAGES
-                if q_lower in v["name"].lower() or q_lower in v["mandal"].lower()
-            ]
-        villages_list = [VillageOut(**item) for item in filtered]
+    if not villages_list and q and not district:
+        q_lower = q.lower()
+        legacy_matches = [
+            v for v in DEFAULT_VILLAGES
+            if q_lower in v["name"].lower() or q_lower in v["mandal"].lower()
+        ]
+        villages_list = [VillageOut(**item) for item in legacy_matches]
 
     return APIResponse(
-        message="Villages fetched successfully",
-        data=villages_list
+        message="Andhra Pradesh villages fetched successfully",
+        data=villages_list,
     )
 
 
@@ -301,14 +346,27 @@ async def _create_bulletin_for_village(
 @router.get("/{village_id}/feed", response_model=APIResponse[VillageFeedOut])
 async def get_village_feed(
     village_id: str,
+    village_name: Optional[str] = Query(None, description="Optional AP village name override"),
+    district: Optional[str] = Query(None, description="Optional AP district override"),
+    lat: Optional[float] = Query(None, description="Optional GPS latitude"),
+    lon: Optional[float] = Query(None, description="Optional GPS longitude"),
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Consolidated Village Feed: Combines Hyperlocal Weather + Spray Triggers, APMC Mandi rates,
-    and verified official Panchayat/Education/Agriculture/Health bulletins.
+    Consolidated Village Feed: Combines Live Open-Meteo Weather + Spray Triggers, APMC Mandi rates,
+    and verified official Panchayat/Education/Agriculture/Health bulletins for ANY AP village.
     """
-    v_name, mandal, district = _resolve_village_metadata(village_id)
-    weather = await get_localized_weather(village_name=v_name)
+    v_name, mandal, resolved_dist, v_lat, v_lon = _resolve_village_metadata(
+        village_id,
+        village_name=village_name,
+        district=district,
+    )
+    weather = await get_localized_weather(
+        village_name=v_name,
+        district=resolved_dist,
+        latitude=lat if lat is not None else v_lat,
+        longitude=lon if lon is not None else v_lon,
+    )
     mandi = _get_demo_mandi_prices()
     bulletins_out = await _list_bulletins_for_village(village_id=village_id, db=db)
     emergency_count = sum(1 for b in bulletins_out if b.is_emergency)
@@ -317,7 +375,7 @@ async def get_village_feed(
         village_id=village_id,
         village_name=v_name,
         mandal=mandal,
-        district=district,
+        district=resolved_dist,
         active_alerts_count=emergency_count,
         weather=weather,
         mandi_prices=mandi,
@@ -418,20 +476,31 @@ async def summarize_existing_bulletin(
 @router.get("/{village_id}/weather", response_model=APIResponse[VillageWeatherOut])
 async def get_village_weather(
     village_id: str,
-    crop_name: str = Query("Soybean", description="Active crop name for stage-aware triggers"),
+    crop_name: str = Query("Paddy", description="Active crop name for stage-aware triggers"),
     crop_stage: str = Query("vegetative", description="Active crop stage (e.g. vegetative, flowering)"),
-    scenario: Optional[str] = Query(None, description="Optional forecast scenario: default, clear_morning, high_wind, dry_spell"),
+    scenario: Optional[str] = Query(None, description="Optional forecast scenario: live, clear_morning, high_wind, dry_spell"),
+    village_name: Optional[str] = Query(None, description="Optional AP village name override"),
+    district: Optional[str] = Query(None, description="Optional AP district override"),
+    lat: Optional[float] = Query(None, description="Optional GPS latitude"),
+    lon: Optional[float] = Query(None, description="Optional GPS longitude"),
 ):
     """
-    Returns Hyperlocal Weather Intelligence: Open-Meteo or calibrated rural forecast,
-    hourly precipitation & wind windows, and dynamic IMD Spray Advisory triggers.
+    Returns Live Hyperlocal Weather Intelligence from Open-Meteo for ANY Andhra Pradesh village
+    with upcoming IST hourly forecast and dynamic IMD Spray Advisory triggers.
     """
-    v_name, _, _ = _resolve_village_metadata(village_id)
+    v_name, _, resolved_dist, v_lat, v_lon = _resolve_village_metadata(
+        village_id,
+        village_name=village_name,
+        district=district,
+    )
     weather = await get_localized_weather(
         village_name=v_name,
         crop_name=crop_name,
         crop_stage=crop_stage,
         scenario=scenario,
+        district=resolved_dist,
+        latitude=lat if lat is not None else v_lat,
+        longitude=lon if lon is not None else v_lon,
     )
     return APIResponse(
         message="Weather forecast and spray triggers fetched successfully",
@@ -442,22 +511,31 @@ async def get_village_weather(
 @router.get("/{village_id}/spray-advisory", response_model=APIResponse[SprayAdvisoryOut])
 async def get_village_spray_advisory(
     village_id: str,
-    crop_name: str = Query("Soybean", description="Crop name (e.g. Soybean, Cotton)"),
+    crop_name: str = Query("Paddy", description="Crop name (e.g. Paddy, Chilli, Cotton, Groundnut)"),
     crop_stage: str = Query("vegetative", description="Phenological crop stage"),
-    scenario: Optional[str] = Query(None, description="Forecast scenario: default, clear_morning, high_wind, dry_spell"),
+    scenario: Optional[str] = Query(None, description="Forecast scenario: live, clear_morning, high_wind, dry_spell"),
+    village_name: Optional[str] = Query(None, description="Optional AP village name override"),
+    district: Optional[str] = Query(None, description="Optional AP district override"),
 ):
     """
-    Week 13 Dynamic Spray & Irrigation Advisory Trigger Endpoint:
+    Dynamic Spray & Irrigation Advisory Trigger Endpoint:
     Evaluates IMD 3-4 hour rain-fastness, surface wind drift (>15 km/h), and flowering
-    pollinator protection rules to return SAFE vs HOLD_SPRAY actions and optimal windows.
+    pollinator protection rules using live weather for the resident's Andhra Pradesh village.
     """
-    v_name, _, _ = _resolve_village_metadata(village_id)
+    v_name, _, resolved_dist, v_lat, v_lon = _resolve_village_metadata(
+        village_id,
+        village_name=village_name,
+        district=district,
+    )
     advisory = await get_dynamic_spray_advisory(
         village_id=village_id,
         village_name=v_name,
         crop_name=crop_name,
         crop_stage=crop_stage,
         scenario=scenario,
+        district=resolved_dist,
+        latitude=v_lat,
+        longitude=v_lon,
     )
     return APIResponse(
         message="Dynamic spray advisory evaluated successfully",

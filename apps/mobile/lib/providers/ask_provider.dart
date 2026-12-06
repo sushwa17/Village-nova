@@ -102,7 +102,7 @@ class AskNotifier extends StateNotifier<AskState> {
               ChatMessageItem(
                 isUser: false,
                 text:
-                    'Good morning ${ref.read(authProvider).resident?.fullName ?? 'Ravi'}! 👋 I am your VillageNova companion. What would you like guidance on today?',
+                    'Hello ${ref.read(authProvider).resident?.fullName ?? 'Member'}! Ask me anything about live weather in ${ref.read(authProvider).resident?.villageName ?? 'Andhra Pradesh'}, crops, pests, Leaf Doctor, AP schemes, dairy, or student scholarships.',
                 actions: [],
                 sources: [],
               ),
@@ -111,6 +111,7 @@ class AskNotifier extends StateNotifier<AskState> {
         ) {
     ref.listen<AuthState>(authProvider, (prev, next) {
       final newName = next.resident?.fullName;
+      final newVillage = next.resident?.villageName ?? 'Andhra Pradesh';
       if (newName != null &&
           newName.isNotEmpty &&
           state.conversationId == 'conv_init' &&
@@ -120,7 +121,7 @@ class AskNotifier extends StateNotifier<AskState> {
           messages: [
             state.messages.first.copyWith(
               text:
-                  'Good morning $newName! 👋 I am your VillageNova companion. What would you like guidance on today?',
+                  'Hello $newName! Ask me anything about live weather in $newVillage, crops, pests, Leaf Doctor, AP schemes, dairy, or student scholarships.',
             ),
           ],
         );
@@ -207,11 +208,13 @@ class AskNotifier extends StateNotifier<AskState> {
     );
 
     try {
+      final prefLang = ref.read(authProvider).resident?.preferredLanguage ?? 'en';
       final response = await apiClient.dio.post(
         '/ask',
         data: {
           'message': userQuery,
           'conversation_id': state.conversationId,
+          'language': prefLang,
         },
       );
 

@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import List
+from typing import List, Optional
 
 
 class TodayActionItem(BaseModel):
@@ -21,13 +21,26 @@ class WeatherSummary(BaseModel):
     temperature_c: float
     rainfall_mm: float
     advisory: str
+    condition: str = "Partly Cloudy"
+    humidity_pct: int = 65
+    wind_speed_kmh: float = 10.0
+    rain_prob_pct: int = 10
+    spray_action: str = "SPRAY_ALLOWED"
+    best_spray_window: str = "Today 6:30 AM - 10:00 AM"
+    source: str = "Open-Meteo Live Forecast Grid"
+    is_live: bool = True
 
 
 class HomeDashboardPayload(BaseModel):
     greeting: str
     resident_name: str
     location_label: str
-    active_crop: str = "Soybean"
+    village_id: Optional[str] = None
+    village_name: str = "Guntur"
+    district: str = "Guntur"
+    state: str = "Andhra Pradesh"
+    preferred_language: str = "en"
+    active_crop: str = "Paddy"
     weather: WeatherSummary
     today_actions: List[TodayActionItem] = Field(default_factory=list)
     progress: ProgressSummary

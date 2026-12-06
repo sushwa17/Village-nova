@@ -26,20 +26,49 @@ from app.schemas.farm import (
     LeafDoctorDiagnosisOut,
 )
 from app.schemas.common import APIResponse
+from app.services.accounts import account_service
 from app.services.cache import semantic_cache
 from app.services.golden_path import golden_path_service
 from app.services.lifecycle import calculate_crop_lifecycle
 from app.services.leaf_doctor import diagnose_leaf_observation
+from app.services.weather import get_localized_weather
 
 router = APIRouter(prefix="/farm", tags=["Farm & Crop Lifecycle"])
 
 
+def _resolved_member(current_user: AuthenticatedResident) -> dict:
+    member = account_service.resolve_member_profile(
+        current_user.user_id,
+        profile_claims=current_user.profile_claims,
+    )
+    if member:
+        return member
+    demo = _DEMO_PROFILES.get(current_user.user_id) or {}
+    return {
+        "full_name": demo.get("full_name", "Ravi"),
+        "village_name": (demo.get("village_name") or "Guntur").split("(")[0].strip(),
+        "district": demo.get("district", "Guntur"),
+        "latitude": demo.get("latitude"),
+        "longitude": demo.get("longitude"),
+        "primary_crop": demo.get("crop_name", "Soybean"),
+        "land_acres": float(demo.get("land_acres", 2.5)),
+        "soil_type": demo.get("soil_type", "Black Cotton Soil"),
+        "water_source": demo.get("water_source", "Borewell"),
+    }
+
+
 def _demo_crop_name(user_id: str) -> str:
+    member = account_service.resolve_member_profile(user_id)
+    if member and member.get("primary_crop"):
+        return member["primary_crop"]
     profile = _DEMO_PROFILES.get(user_id)
     return profile.get("crop_name", "Soybean") if profile else "Soybean"
 
 
 def _demo_resident_name(user_id: str) -> str:
+    member = account_service.resolve_member_profile(user_id)
+    if member and member.get("full_name"):
+        return member["full_name"]
     profile = _DEMO_PROFILES.get(user_id)
     return profile.get("full_name", "Ravi") if profile else "Ravi"
 
@@ -77,16 +106,30 @@ async def get_my_farm(
         except Exception:
             farm = None
 
+    member = _resolved_member(current_user)
+    live_weather = await get_localized_weather(
+        village_name=member["village_name"],
+        crop_name=member["primary_crop"],
+        crop_stage="vegetative",
+        district=member["district"],
+        latitude=member.get("latitude"),
+        longitude=member.get("longitude"),
+    )
+    live_advisory = (
+        f"{member['village_name']} ({live_weather.temp_c:.1f}°C, {live_weather.condition}): "
+        f"{live_weather.advisory}"
+    )
+
     if not farm:
-        # Fallback synchronized with Week 14 Golden Path Ledger (Day 42 Vegetative Stage)
-        crop_name = _demo_crop_name(current_user.user_id)
-        resident_name = _demo_resident_name(current_user.user_id)
+        # Synchronized with Member Profile & Golden Path Ledger
+        crop_name = member["primary_crop"]
+        resident_name = member["full_name"]
         sow_date = date.today() - timedelta(days=42)
         current_stage, pct, stages = _calculate_stages(crop_name, 42)
         demo_crop = CropDetailOut(
             id=uuid.UUID("11111111-1111-1111-1111-111111111111"),
             crop_name=crop_name,
-            variety="JS 335 (High Oil Yield)" if crop_name.lower() == "soybean" else "Certified Hybrid",
+            variety="JS 335 (High Oil Yield)" if crop_name.lower() == "soybean" else "Certified AP Regional Variety",
             sowing_date=sow_date,
             days_since_sowing=42,
             current_stage=current_stage,
@@ -109,15 +152,15 @@ async def get_my_farm(
         return APIResponse(
             data=MyFarmOut(
                 farm_id=uuid.UUID("44444444-4444-4444-4444-444444444444"),
-                farm_name=f"{resident_name}'s Main Field",
-                land_acres=2.5,
-                soil_type="Black Soil (నల్ల రేగడి)",
-                water_source="Borewell",
+                farm_name=f"{resident_name}'s Farm ({member['village_name']})",
+                land_acres=float(member.get("land_acres", 2.5)),
+                soil_type=str(member.get("soil_type") or "Black Cotton Soil"),
+                water_source=str(member.get("water_source") or "Borewell").title(),
                 crop=demo_crop,
                 total_expenses=total_expenses,
                 recent_activities=demo_activities,
                 recent_expenses=demo_expenses,
-                weather_advisory="Rain expected today at 6:00 PM (14mm). Hold evening spray operations.",
+                weather_advisory=live_advisory,
             )
         )
 
@@ -456,8 +499,23 @@ async def diagnose_leaf_endpoint(
     inference, checks IMD Rain-Fastness spray safety, and persists the observation.
     """
     crop = await _resolve_active_crop(current_user.user_id, db)
-    crop_name = payload.crop_name or (crop.crop_name if crop else "Soybean")
+    member = _resolved_member(current_user)
+    crop_name = payload.crop_name or (crop.crop_name if crop else member["primary_crop"])
     crop_stage = crop.current_stage if crop else "vegetative"
+    live_weather = await get_localized_weather(
+        village_name=member["village_name"],
+        crop_name=crop_name,
+        crop_stage=crop_stage,
+        district=member["district"],
+        latitude=member.get("latitude"),
+        longitude=member.get("longitude"),
+    )
+    weather_context = (
+        f"{member['village_name']} ({live_weather.temp_c:.1f}°C, {live_weather.condition}, "
+        f"Humidity {live_weather.humidity_pct}%, Wind {live_weather.wind_speed_kmh:.1f} km/h, "
+        f"Rain {live_weather.rain_prob_pct}% / {live_weather.rainfall_mm:.1f}mm). "
+        f"Best spray window: {live_weather.best_spray_window}."
+    )
 
     diagnosis = diagnose_leaf_observation(
         symptom_text=payload.symptom_text,
@@ -467,7 +525,7 @@ async def diagnose_leaf_endpoint(
         image_mime_type=payload.image_mime_type,
         affected_organ=payload.affected_organ,
         severity_hint=payload.severity_hint,
-        weather_advisory="Rain expected today at 6:00 PM (14mm). Hold evening spray operations.",
+        weather_advisory=weather_context,
     )
 
     if payload.save_observation and crop and db:
@@ -566,8 +624,22 @@ async def log_crop_observation(
     Upload an observation or pest photo for Leaf Doctor AI diagnosis and record keeping.
     """
     crop = await _resolve_active_crop(current_user.user_id, db)
-    crop_name = payload.crop_name or (crop.crop_name if crop else "Soybean")
+    member = _resolved_member(current_user)
+    crop_name = payload.crop_name or (crop.crop_name if crop else member["primary_crop"])
     crop_stage = crop.current_stage if crop else "vegetative"
+    live_weather = await get_localized_weather(
+        village_name=member["village_name"],
+        crop_name=crop_name,
+        crop_stage=crop_stage,
+        district=member["district"],
+        latitude=member.get("latitude"),
+        longitude=member.get("longitude"),
+    )
+    weather_context = (
+        f"{member['village_name']} ({live_weather.temp_c:.1f}°C, {live_weather.condition}, "
+        f"Rain {live_weather.rain_prob_pct}% / {live_weather.rainfall_mm:.1f}mm). "
+        f"Best spray window: {live_weather.best_spray_window}."
+    )
 
     diagnosis = diagnose_leaf_observation(
         symptom_text=payload.observation_text,
@@ -575,7 +647,7 @@ async def log_crop_observation(
         crop_stage=crop_stage,
         image_base64=payload.image_base64,
         severity_hint=payload.severity_level,
-        weather_advisory="Rain expected today at 6:00 PM (14mm). Hold evening spray operations.",
+        weather_advisory=weather_context,
     )
 
     summary_text = f"{diagnosis.disease_or_pest_name}: {diagnosis.summary}"

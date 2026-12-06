@@ -21,13 +21,28 @@ class ApiClient {
   }
 
   late final Dio dio;
+  String? _memberAccessToken;
+  String? _memberUserId;
+
+  void setAuthSession({required String accessToken, String? userId}) {
+    _memberAccessToken = accessToken.trim().isEmpty ? null : accessToken.trim();
+    _memberUserId = userId;
+  }
+
+  void clearAuthSession() {
+    _memberAccessToken = null;
+    _memberUserId = null;
+  }
+
+  String? get currentAccessToken => _memberAccessToken;
+  String? get currentUserId => _memberUserId;
 
   ApiClient() {
     dio = Dio(
       BaseOptions(
         baseUrl: baseUrl,
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 15),
+        connectTimeout: const Duration(seconds: 20),
+        receiveTimeout: const Duration(seconds: 25),
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
@@ -38,16 +53,24 @@ class ApiClient {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) {
-          // Attach Supabase Session Token if initialized & logged in;
-          // otherwise use dev prototype token for local backend preview.
+          // 1. Prefer signed VillageNova Member Account JWT (persists personal profile across serverless instances)
+          if (_memberAccessToken != null && _memberAccessToken!.isNotEmpty) {
+            options.headers['Authorization'] = 'Bearer $_memberAccessToken';
+            options.headers.remove('X-Resident-ID');
+            return handler.next(options);
+          }
+
+          // 2. Fallback to Supabase session token if initialized
           Session? session;
           try {
             session = Supabase.instance.client.auth.currentSession;
-          } catch (_) {
-            // Supabase is optional in local/offline preview builds
-          }
+          } catch (_) {}
           if (session != null) {
             options.headers['Authorization'] = 'Bearer ${session.accessToken}';
+            options.headers.remove('X-Resident-ID');
+          } else if (_memberUserId != null && _memberUserId!.isNotEmpty) {
+            options.headers['Authorization'] = 'Bearer dev-$_memberUserId';
+            options.headers['X-Resident-ID'] = _memberUserId;
           } else {
             options.headers['Authorization'] =
                 'Bearer dev-00000000-0000-0000-0000-000000000001';
@@ -57,7 +80,6 @@ class ApiClient {
           return handler.next(options);
         },
         onError: (DioException e, handler) {
-          // Centralized error logging
           return handler.next(e);
         },
       ),

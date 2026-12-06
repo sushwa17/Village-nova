@@ -5,7 +5,7 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="VillageNova — Rural companion with Raju & Lakshmi for farms, livestock, village updates, and government schemes.">
+  <meta name="description" content="VillageNova — Smart digital companion for Andhra Pradesh villages: live weather, Leaf Doctor, Voice AI, mandi prices, and government schemes.">
 
   <!-- iOS meta tags & icons -->
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,16 +16,31 @@
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>VillageNova • గ్రామ నోవా</title>
+  <title>VillageNova — Andhra Pradesh Rural Companion</title>
   <link rel="manifest" href="manifest.json">
   <style>
     body {
       margin: 0;
-      background-color: #FAF6EE;
+      background-color: #F6F8F7;
     }
   </style>
 </head>
 <body>
+  <script>
+    // Bust any stale Flutter service-worker cache so fresh MaterialIcons & bundles load immediately.
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(function(regs) {
+        regs.forEach(function(reg) { reg.unregister(); });
+      }).catch(function() {});
+    }
+    if ('caches' in window) {
+      caches.keys().then(function(keys) {
+        keys.forEach(function(k) {
+          if (k.indexOf('flutter') !== -1) caches.delete(k);
+        });
+      }).catch(function() {});
+    }
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

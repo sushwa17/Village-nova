@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:villagenova/core/network/api_client.dart';
+import 'package:villagenova/core/voice/speech_bridge.dart';
 import 'package:villagenova/models/voice_model.dart';
 import 'package:villagenova/providers/auth_provider.dart';
 
@@ -13,17 +14,19 @@ class VoiceState {
   final bool isProcessing;
   final bool isPlayingAudio;
   final String? playingMessageId;
+  final String liveTranscript;
   final VoiceAskResultModel? lastVoiceTurn;
   final String? errorMessage;
 
   const VoiceState({
     this.languages = const [],
-    this.selectedLanguage = 'te',
+    this.selectedLanguage = 'en',
     this.selectedSpeaker = 'auto',
     this.isRecording = false,
     this.isProcessing = false,
     this.isPlayingAudio = false,
     this.playingMessageId,
+    this.liveTranscript = '',
     this.lastVoiceTurn,
     this.errorMessage,
   });
@@ -37,6 +40,7 @@ class VoiceState {
     bool? isPlayingAudio,
     String? playingMessageId,
     bool clearPlayingMessageId = false,
+    String? liveTranscript,
     VoiceAskResultModel? lastVoiceTurn,
     String? errorMessage,
     bool clearError = false,
@@ -51,6 +55,7 @@ class VoiceState {
       playingMessageId: clearPlayingMessageId
           ? null
           : (playingMessageId ?? this.playingMessageId),
+      liveTranscript: liveTranscript ?? this.liveTranscript,
       lastVoiceTurn: lastVoiceTurn ?? this.lastVoiceTurn,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
@@ -62,7 +67,7 @@ class VoiceNotifier extends StateNotifier<VoiceState> {
   final AudioPlayer _player = AudioPlayer();
 
   VoiceNotifier(this.apiClient)
-      : super(const VoiceState(languages: _defaultLanguages)) {
+      : super(const VoiceState(languages: _defaultLanguages, selectedLanguage: 'en')) {
     _player.onPlayerComplete.listen((_) {
       if (mounted) {
         state = state.copyWith(
@@ -76,11 +81,26 @@ class VoiceNotifier extends StateNotifier<VoiceState> {
 
   @override
   void dispose() {
+    PlatformSpeechBridge.stopListening();
+    PlatformSpeechBridge.stopSpeaking();
     _player.dispose();
     super.dispose();
   }
 
+  // English prioritized FIRST, followed by Telugu, Hindi, Tamil, Kannada, Marathi
   static const List<VoiceLanguageModel> _defaultLanguages = [
+    VoiceLanguageModel(
+      code: 'en',
+      name: 'English',
+      nativeName: 'English',
+      rajuVoiceLabel: 'Raju (Farm & Weather)',
+      lakshmiVoiceLabel: 'Lakshmi (Schemes & Learning)',
+      samplePrompts: [
+        'What is the live weather and spray advice for my village?',
+        'Which Andhra Pradesh farmer schemes am I eligible for?',
+        'How do I manage Black Thrips on Chilli or Blast on Paddy?',
+      ],
+    ),
     VoiceLanguageModel(
       code: 'te',
       name: 'Telugu',
@@ -88,9 +108,9 @@ class VoiceNotifier extends StateNotifier<VoiceState> {
       rajuVoiceLabel: 'రాజు (పొలం మిత్రుడు)',
       lakshmiVoiceLabel: 'లక్ష్మి (గ్రామ సహాయకురాలు)',
       samplePrompts: [
-        'ఈరోజు నా సోయాబీన్ పొలంలో ఏమి చేయాలి?',
-        '10వ తరగతి & ఇంటర్ విద్యార్థులకు స్కాలర్‌షిప్‌లు చెప్పండి',
-        'గేదెకు FMD టీకా ఎప్పుడు వేయించాలి?',
+        'ఈరోజు నా గ్రామంలో వాతావరణం మరియు పంట పనులు ఏమిటి?',
+        'ఆంధ్రప్రదేశ్ రైతు పథకాలు మరియు స్కాలర్‌షిప్‌లు చెప్పండి',
+        'వరి మరియు మిరప ఆకుల మచ్చలకు పరిష్కారం ఏమిటి?',
       ],
     ),
     VoiceLanguageModel(
@@ -100,21 +120,20 @@ class VoiceNotifier extends StateNotifier<VoiceState> {
       rajuVoiceLabel: 'राजू (खेती साथी)',
       lakshmiVoiceLabel: 'लक्ष्मी (योजना साथी)',
       samplePrompts: [
-        'आज मेरे सोयाबीन खेत में क्या काम करना चाहिए?',
-        'छात्रवृत्ति और एग्री-पॉलिटेक्निक की जानकारी दें',
-        'भैंस का दूध बढ़ाने के लिए चारा क्या दें?',
+        'आज मेरे गाँव का मौसम और फसल सलाह क्या है?',
+        'किसान योजनाओं और छात्रवृत्ति की जानकारी दें',
+        'धान और मिर्च के पत्तों पर धब्बों का इलाज क्या है?',
       ],
     ),
     VoiceLanguageModel(
-      code: 'en',
-      name: 'English',
-      nativeName: 'English',
-      rajuVoiceLabel: 'Raju (Farm & Dairy)',
-      lakshmiVoiceLabel: 'Lakshmi (Schemes & Learning)',
+      code: 'ta',
+      name: 'Tamil',
+      nativeName: 'தமிழ்',
+      rajuVoiceLabel: 'ராஜு (விவசாய நண்பர்)',
+      lakshmiVoiceLabel: 'லட்சுமி (திட்ட வழிகாட்டி)',
       samplePrompts: [
-        'What should I do on my soybean farm today?',
-        'Which scholarships can a girl student in Inter apply for?',
-        'Check today\'s mandi prices and spray window',
+        'இன்று என் கிராமத்தின் வானிலை மற்றும் விவசாய ஆலோசனை என்ன?',
+        'மாணவர்களுக்கான கல்வி உதவித்தொகை விவரங்கள்',
       ],
     ),
     VoiceLanguageModel(
@@ -124,7 +143,7 @@ class VoiceNotifier extends StateNotifier<VoiceState> {
       rajuVoiceLabel: 'ರಾಜು (ಕೃಷಿ ಮಿತ್ರ)',
       lakshmiVoiceLabel: 'ಲಕ್ಷ್ಮಿ (ಗ್ರಾಮ ಮಾರ್ಗದರ್ಶಿ)',
       samplePrompts: [
-        'ಇಂದು ನನ್ನ ಹೊಲದಲ್ಲಿ ಯಾವ ಕೆಲಸ ಮಾಡಬೇಕು?',
+        'ಇಂದು ನನ್ನ ಗ್ರಾಮದ ಹವಾಮಾನ ಮತ್ತು ಬೆಳೆ ಸಲಹೆ ಏನು?',
         'ರೈತ ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ ವಿದ್ಯಾರ್ಥಿವೇತನ ಮಾಹಿತಿ ನೀಡಿ',
       ],
     ),
@@ -135,19 +154,8 @@ class VoiceNotifier extends StateNotifier<VoiceState> {
       rajuVoiceLabel: 'राजू (शेती मित्र)',
       lakshmiVoiceLabel: 'लक्ष्मी (योजना मार्गदर्शक)',
       samplePrompts: [
-        'आज माझ्या सोयाबीन शेतात काय काम करावे?',
+        'आज माझ्या गावातील हवामान आणि पीक सल्ला काय आहे?',
         'विद्यार्थ्यांसाठी शिष्यवृत्ती माहिती सांगा',
-      ],
-    ),
-    VoiceLanguageModel(
-      code: 'ta',
-      name: 'Tamil',
-      nativeName: 'தமிழ்',
-      rajuVoiceLabel: 'ராஜு (விவசாய நண்பர்)',
-      lakshmiVoiceLabel: 'லட்சுமி (திட்ட வழிகாட்டி)',
-      samplePrompts: [
-        'இன்று என் வயலில் என்ன வேலை செய்ய வேண்டும்?',
-        'மாணவர்களுக்கான கல்வி உதவித்தொகை விவரங்கள்',
       ],
     ),
   ];
@@ -169,9 +177,7 @@ class VoiceNotifier extends StateNotifier<VoiceState> {
           state = state.copyWith(languages: parsed);
         }
       }
-    } catch (_) {
-      // Keep default languages cleanly offline
-    }
+    } catch (_) {}
   }
 
   void setLanguage(String code) {
@@ -186,13 +192,102 @@ class VoiceNotifier extends StateNotifier<VoiceState> {
     state = state.copyWith(isRecording: recording, clearError: true);
   }
 
+  /// Starts REAL live browser Web Speech Recognition in the selected language (English default).
+  void startRealVoiceListening() {
+    stopAudio();
+    state = state.copyWith(
+      isRecording: true,
+      liveTranscript: '',
+      clearError: true,
+    );
+
+    final started = PlatformSpeechBridge.startListening(
+      languageCode: state.selectedLanguage,
+      onResult: (transcript, isFinal) {
+        if (!mounted) return;
+        state = state.copyWith(liveTranscript: transcript, clearError: true);
+        if (isFinal && transcript.trim().isNotEmpty) {
+          PlatformSpeechBridge.stopListening();
+          sendVoiceQuery(transcriptOverride: transcript.trim());
+        }
+      },
+      onError: (err) {
+        if (!mounted) return;
+        state = state.copyWith(
+          isRecording: false,
+          errorMessage: err,
+        );
+      },
+      onEnd: () {
+        if (!mounted) return;
+        final captured = state.liveTranscript.trim();
+        if (state.isRecording && !state.isProcessing) {
+          if (captured.isNotEmpty) {
+            sendVoiceQuery(transcriptOverride: captured);
+          } else {
+            state = state.copyWith(isRecording: false);
+          }
+        }
+      },
+    );
+
+    if (!started && mounted) {
+      state = state.copyWith(isRecording: false);
+    }
+  }
+
+  void stopRealVoiceListening() {
+    PlatformSpeechBridge.stopListening();
+    final captured = state.liveTranscript.trim();
+    if (captured.isNotEmpty && !state.isProcessing) {
+      sendVoiceQuery(transcriptOverride: captured);
+    } else {
+      state = state.copyWith(isRecording: false);
+    }
+  }
+
   Future<void> stopAudio() async {
+    PlatformSpeechBridge.stopSpeaking();
     try {
       await _player.stop();
-    } catch (_) {
-      // Safe on web/headless
-    }
+    } catch (_) {}
     state = state.copyWith(isPlayingAudio: false, clearPlayingMessageId: true);
+  }
+
+  Future<void> speakTextAloud(
+    String text, {
+    String? audioBase64Fallback,
+    String? messageId,
+  }) async {
+    if (text.trim().isEmpty) return;
+    state = state.copyWith(
+      isPlayingAudio: true,
+      playingMessageId: messageId,
+    );
+
+    // 1. Prefer real browser SpeechSynthesis so actual spoken words are heard!
+    if (PlatformSpeechBridge.isSpeechSynthesisSupported) {
+      final spoke = PlatformSpeechBridge.speak(
+        text: text,
+        languageCode: state.selectedLanguage,
+        onDone: () {
+          if (mounted && state.playingMessageId == messageId) {
+            state = state.copyWith(
+              isPlayingAudio: false,
+              clearPlayingMessageId: true,
+            );
+          }
+        },
+      );
+      if (spoke) return;
+    }
+
+    // 2. Fallback to WAV audio bytes if SpeechSynthesis isn't available
+    if (audioBase64Fallback != null && audioBase64Fallback.isNotEmpty) {
+      await playBase64Wav(audioBase64Fallback, messageId: messageId);
+    } else if (mounted) {
+      state = state.copyWith(isPlayingAudio: false, clearPlayingMessageId: true);
+    }
   }
 
   Future<void> playBase64Wav(String audioBase64, {String? messageId}) async {
@@ -205,8 +300,7 @@ class VoiceNotifier extends StateNotifier<VoiceState> {
       final bytes = base64Decode(audioBase64);
       await _player.stop();
       await _player.play(BytesSource(bytes));
-      // Auto-reset indicator gracefully if browser blocks autoplay
-      Future.delayed(const Duration(milliseconds: 1800), () {
+      Future.delayed(const Duration(milliseconds: 2200), () {
         if (mounted && state.playingMessageId == messageId) {
           state = state.copyWith(
             isPlayingAudio: false,
@@ -229,6 +323,16 @@ class VoiceNotifier extends StateNotifier<VoiceState> {
     String? audioBase64,
     int durationMs = 2400,
   }) async {
+    final effectiveTranscript = (transcriptOverride ?? state.liveTranscript).trim();
+    if (effectiveTranscript.isEmpty && (audioBase64 == null || audioBase64.isEmpty)) {
+      state = state.copyWith(
+        isRecording: false,
+        isProcessing: false,
+        errorMessage: 'Please speak into the microphone or type your question below.',
+      );
+      return null;
+    }
+
     state = state.copyWith(
       isRecording: false,
       isProcessing: true,
@@ -239,8 +343,7 @@ class VoiceNotifier extends StateNotifier<VoiceState> {
         '/voice/ask',
         data: {
           if (audioBase64 != null) 'audio_base64': audioBase64,
-          if (transcriptOverride != null && transcriptOverride.trim().isNotEmpty)
-            'transcript_override': transcriptOverride.trim(),
+          if (effectiveTranscript.isNotEmpty) 'transcript_override': effectiveTranscript,
           'language': state.selectedLanguage,
           'speaker': state.selectedSpeaker,
           'duration_ms': durationMs,
@@ -252,45 +355,26 @@ class VoiceNotifier extends StateNotifier<VoiceState> {
         );
         state = state.copyWith(
           isProcessing: false,
+          liveTranscript: turn.transcript,
           lastVoiceTurn: turn,
         );
-        await playBase64Wav(turn.audioBase64, messageId: 'studio_last');
+        await speakTextAloud(
+          turn.aiMessage,
+          audioBase64Fallback: turn.audioBase64,
+          messageId: 'studio_last',
+        );
         return turn;
       }
-    } catch (_) {
-      // Resilient offline voice response fallback
+    } catch (e) {
+      state = state.copyWith(
+        isProcessing: false,
+        errorMessage: 'Could not reach VillageNova AI. Please check your connection and try again.',
+      );
+      return null;
     }
 
-    final fallbackSpeaker =
-        state.selectedSpeaker == 'lakshmi' ? 'lakshmi' : 'raju';
-    final fallbackTurn = VoiceAskResultModel(
-      conversationId: 'offline_voice',
-      transcript:
-          transcriptOverride ?? 'What should I do on my soybean farm today?',
-      detectedLanguage: state.selectedLanguage,
-      asrProvider: 'offline-fallback',
-      speaker: fallbackSpeaker,
-      speakerDisplayName:
-          fallbackSpeaker == 'lakshmi' ? 'Lakshmi • లక్ష్మి' : 'Raju • రాజు',
-      spokenSummary: fallbackSpeaker == 'lakshmi'
-          ? 'నమస్కారం! లక్ష్మి చెప్తున్నాను: మీ స్కాలర్‌షిప్ మరియు పథకాల వివరాలు సిద్ధంగా ఉన్నాయి.'
-          : 'నమస్కారం! రాజు చెప్తున్నాను: ఈరోజు సాయంత్రం వర్షం సూచన ఉంది — మందు పిచికారీ ఉదయమే పూర్తి చేయండి.',
-      audioBase64: '',
-      audioDurationMs: 1100,
-      ttsProvider: 'offline-voice-script',
-      ttsCached: false,
-      aiMessage:
-          'Check soil moisture before evening rain and inspect soybean leaves for yellow mosaic spots.',
-      whyAdvisory: 'Offline voice fallback active — reconnect for live Bhashini audio.',
-      timings: const VoiceStageTimingsModel(
-        asrMs: 12,
-        aiMs: 15,
-        ttsMs: 8,
-        totalMs: 35,
-      ),
-    );
-    state = state.copyWith(isProcessing: false, lastVoiceTurn: fallbackTurn);
-    return fallbackTurn;
+    state = state.copyWith(isProcessing: false);
+    return null;
   }
 
   Future<void> speakChatMessage({
@@ -301,35 +385,7 @@ class VoiceNotifier extends StateNotifier<VoiceState> {
       await stopAudio();
       return;
     }
-    state = state.copyWith(
-      isPlayingAudio: true,
-      playingMessageId: messageId,
-    );
-    try {
-      final resp = await apiClient.dio.post(
-        '/voice/synthesize',
-        data: {
-          'text': text,
-          'language': state.selectedLanguage,
-          'speaker': state.selectedSpeaker,
-        },
-      );
-      if (resp.statusCode == 200 && resp.data['data'] != null) {
-        final synth = VoiceSynthesizeResultModel.fromJson(
-          Map<String, dynamic>.from(resp.data['data'] as Map),
-        );
-        await playBase64Wav(synth.audioBase64, messageId: messageId);
-        return;
-      }
-    } catch (_) {
-      // Safe fallback
-    }
-    if (mounted) {
-      state = state.copyWith(
-        isPlayingAudio: false,
-        clearPlayingMessageId: true,
-      );
-    }
+    await speakTextAloud(text, messageId: messageId);
   }
 }
 

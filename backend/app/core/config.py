@@ -20,10 +20,10 @@ class Settings(BaseSettings):
     # Database Configuration (PostgreSQL / Supabase connection pooling)
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/villagenova"
 
-    # AI Configuration (Google Gemini Production Quota & Multi-Model Redundancy — Week 25)
+    # AI Configuration (Google Gemini Production Quota & Multi-Model Redundancy)
     GEMINI_API_KEY: str = "placeholder-gemini-key"
-    GEMINI_MODEL: str = "gemini-3.8-flash"
-    GEMINI_FALLBACK_MODELS: List[str] = ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.0-flash"]
+    GEMINI_MODEL: str = "gemini-3.1-flash-lite"
+    GEMINI_FALLBACK_MODELS: List[str] = ["gemini-3.1-flash-lite", "gemini-3-flash-preview", "gemini-3.5-flash", "gemini-3.1-flash-lite-preview"]
     GEMINI_DAILY_QUOTA_LIMIT: int = 100000
     GEMINI_RPM_LIMIT: int = 1200
 

@@ -9,29 +9,74 @@ import logging
 from app.models.resident import ResidentProfile
 from app.models.farm import Farm
 from app.api.v1.resident import _DEMO_PROFILES
+from app.services.accounts import account_service
+from app.services.ap_villages import lookup_ap_village
 from app.services.golden_path import golden_path_service
 from app.services.lifecycle import calculate_crop_lifecycle
+from app.services.weather import get_localized_weather
 
 logger = logging.getLogger(__name__)
 
 
-async def build_resident_context(resident_id: str, db: Optional[AsyncSession] = None) -> Dict[str, Any]:
+async def build_resident_context(
+    resident_id: str,
+    db: Optional[AsyncSession] = None,
+    profile_claims: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     """
     Assembles real-time contextual snapshot for the AI Orchestrator:
-    Resident Name, Location, Roles, Primary Farm, Active Crop, Phenological Stage,
-    Days Elapsed, Harvest Horizon, and Active Weather Advisory.
-    Gracefully falls back to baseline defaults if DB is offline or mock.
+    Resident Name, Andhra Pradesh Location (Village & District), Roles, Primary Farm,
+    Active Crop, Phenological Stage, and LIVE Open-Meteo Weather Advisory.
     """
-    demo_profile = _DEMO_PROFILES.get(resident_id)
-    demo_name = demo_profile["full_name"] if demo_profile else "Ravi"
-    demo_village = (
-        demo_profile["village_name"].split("(")[0].strip()
-        if demo_profile and demo_profile.get("village_name")
-        else "Ananthagiri"
+    member_profile = account_service.resolve_member_profile(
+        resident_id,
+        profile_claims=profile_claims,
     )
-    demo_crop = demo_profile.get("crop_name", "Soybean") if demo_profile else "Soybean"
-    demo_lang = demo_profile.get("preferred_language", "te") if demo_profile else "te"
-    demo_roles = demo_profile.get("roles", ["farmer"]) if demo_profile else ["farmer"]
+    demo_profile = _DEMO_PROFILES.get(resident_id) if not member_profile else None
+
+    if member_profile:
+        demo_name = member_profile["full_name"]
+        demo_village = member_profile.get("village_name") or "Guntur"
+        demo_district = member_profile.get("district") or "Guntur"
+        demo_state = member_profile.get("state") or "Andhra Pradesh"
+        demo_lat = member_profile.get("latitude")
+        demo_lon = member_profile.get("longitude")
+        demo_crop = member_profile.get("primary_crop") or "Paddy"
+        demo_lang = member_profile.get("preferred_language") or "en"
+        demo_roles = member_profile.get("roles") or ["farmer"]
+        demo_acres = float(member_profile.get("land_acres", 2.5))
+        demo_soil = member_profile.get("soil_type") or "Black Cotton"
+        demo_water = member_profile.get("water_source") or "borewell"
+    elif demo_profile:
+        demo_name = demo_profile["full_name"]
+        raw_v = demo_profile.get("village_name") or "Guntur"
+        demo_village = raw_v.split("(")[0].strip()
+        demo_district = demo_profile.get("district") or (
+            raw_v.split("(")[1].split(")")[0].strip() if "(" in raw_v else "Guntur"
+        )
+        demo_state = demo_profile.get("state") or "Andhra Pradesh"
+        demo_lat = demo_profile.get("latitude")
+        demo_lon = demo_profile.get("longitude")
+        demo_crop = demo_profile.get("crop_name") or "Soybean"
+        demo_lang = demo_profile.get("preferred_language") or "en"
+        demo_roles = demo_profile.get("roles") or ["farmer"]
+        demo_acres = float(demo_profile.get("land_acres", 2.5))
+        demo_soil = demo_profile.get("soil_type") or "black"
+        demo_water = demo_profile.get("water_source") or "borewell"
+    else:
+        demo_name = "Ravi"
+        demo_village = "Guntur"
+        demo_district = "Guntur"
+        demo_state = "Andhra Pradesh"
+        ap_def = lookup_ap_village(village_name="Guntur", district="Guntur")
+        demo_lat = ap_def["latitude"] if ap_def else 16.3067
+        demo_lon = ap_def["longitude"] if ap_def else 80.4365
+        demo_crop = "Soybean"
+        demo_lang = "en"
+        demo_roles = ["farmer"]
+        demo_acres = 2.5
+        demo_soil = "Black Cotton"
+        demo_water = "borewell"
 
     ai_ledger = golden_path_service.get_ai_context_summary(resident_id, crop_name=demo_crop)
     from app.services.livestock import livestock_service
@@ -40,32 +85,64 @@ async def build_resident_context(resident_id: str, db: Optional[AsyncSession] = 
     livestock_summary = livestock_service.get_ai_herd_summary(resident_id)
     education_summary = education_service.get_ai_education_summary(resident_id)
 
+    live_weather = await get_localized_weather(
+        village_name=demo_village,
+        crop_name=demo_crop,
+        crop_stage="vegetative",
+        district=demo_district,
+        latitude=demo_lat,
+        longitude=demo_lon,
+    )
+    live_weather_dict = {
+        "temp_c": live_weather.temp_c,
+        "condition": live_weather.condition,
+        "humidity_pct": live_weather.humidity_pct,
+        "wind_speed_kmh": live_weather.wind_speed_kmh,
+        "rain_prob_pct": live_weather.rain_prob_pct,
+        "rainfall_mm": live_weather.rainfall_mm,
+        "spray_action": live_weather.spray_action,
+        "best_spray_window": live_weather.best_spray_window,
+        "advisory": live_weather.advisory,
+        "source": live_weather.source,
+    }
+    weather_line = (
+        f"{live_weather.temp_c:.1f}°C, {live_weather.condition}, Humidity {live_weather.humidity_pct}%, "
+        f"Wind {live_weather.wind_speed_kmh:.1f} km/h, Rain {live_weather.rain_prob_pct}% ({live_weather.rainfall_mm:.1f} mm). "
+        f"Spray: {live_weather.spray_action.replace('_', ' ')} — {live_weather.best_spray_window}."
+    )
+
     default_context = {
+        "resident_id": resident_id,
+        "user_id": resident_id,
         "resident_name": demo_name,
         "village": demo_village,
-        "district": "Vikarabad",
+        "district": demo_district,
+        "state": demo_state,
+        "latitude": demo_lat,
+        "longitude": demo_lon,
         "language": demo_lang,
         "roles": demo_roles,
-        "farm": {"land_acres": 2.5, "soil_type": "black", "water_source": "borewell"},
+        "farm": {"land_acres": demo_acres, "soil_type": demo_soil, "water_source": demo_water},
         "crop": {
             "crop_name": demo_crop,
-            "variety": "JS 335 (Certified High Yield)",
+            "variety": "Certified AP Regional Variety",
             "current_stage": "vegetative",
             "stage_title": "Vegetative & Branching",
-            "sowing_date": "2024-06-15",
+            "sowing_date": str(date.today()),
             "days_since_sowing": 42,
             "days_to_harvest": 73,
             "farming_goal": f"Maximize {demo_crop} grain yield with timely pest prevention",
         },
         "livestock": livestock_summary,
         "education": education_summary,
-        "weather_advisory": "14mm rainfall forecast at 6:00 PM today",
+        "weather": live_weather_dict,
+        "weather_advisory": weather_line,
         "task_progress": ai_ledger,
         "recent_activities": ai_ledger["recent_activities"],
-        "state_signature": ai_ledger["state_signature"],
+        "state_signature": f"{demo_village}_{demo_district}_{demo_crop}_{ai_ledger['state_signature']}",
     }
 
-    if not db:
+    if member_profile or not db:
         return default_context
 
     try:

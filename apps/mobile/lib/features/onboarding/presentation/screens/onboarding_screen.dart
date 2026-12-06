@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:villagenova/core/theme/app_colors.dart';
-import 'package:villagenova/features/story_guide/raju_lakshmi_widgets.dart';
-import 'package:villagenova/features/story_guide/story_guide_data.dart';
-import 'package:villagenova/providers/onboarding_provider.dart';
-import 'package:villagenova/widgets/depth_3d_widgets.dart';
+import 'package:villagenova/providers/auth_provider.dart';
+import 'package:villagenova/providers/farm_provider.dart';
+import 'package:villagenova/providers/home_provider.dart';
+import 'package:villagenova/providers/village_provider.dart';
+import 'package:villagenova/providers/voice_provider.dart';
+import 'package:villagenova/widgets/ap_village_picker_sheet.dart';
 import 'package:villagenova/widgets/stitch_button.dart';
-import 'package:villagenova/widgets/stitch_card.dart';
-import 'package:villagenova/widgets/stitch_chip.dart';
 
 class OnboardingScreen extends ConsumerStatefulWidget {
   final VoidCallback onOnboardingComplete;
@@ -22,448 +22,309 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 }
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
-  int currentStep = 1;
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _landController = TextEditingController(text: '2.5');
 
-  // Step 1: Resident Info, Location & Language
-  final TextEditingController nameController =
-      TextEditingController(text: 'Ravi Kumar');
-  String selectedVillage = 'Ananthagiri (Vikarabad)';
-  String selectedLanguage = 'te';
+  String _district = 'Guntur';
+  String _villageName = 'Guntur';
+  String? _mandal;
+  double? _lat = 16.3067;
+  double? _lon = 80.4365;
+  String _selectedLanguage = 'en';
+  final Set<String> _selectedRoles = {'farmer'};
+  String _selectedCrop = 'Paddy';
+  String _selectedWater = 'borewell';
+  bool _isSaving = false;
 
-  // Step 2: Roles (Multi-select)
-  final Set<String> selectedRoles = {'farmer'};
+  static const List<String> _apCrops = [
+    'Paddy',
+    'Chilli',
+    'Cotton',
+    'Groundnut',
+    'Tomato',
+    'Banana',
+    'Mango',
+    'Maize',
+    'Sugarcane',
+    'Black Gram',
+    'Red Gram',
+    'Turmeric',
+    'Coconut',
+    'Soybean',
+    'Aquaculture',
+  ];
 
-  // Step 3: Farmer Profile (if farmer selected)
-  final TextEditingController landController =
-      TextEditingController(text: '2.5');
-  String selectedSoil = 'black';
-  String selectedWater = 'borewell';
-  String selectedCrop = 'Soybean';
+  static const List<Map<String, String>> _roles = [
+    {'id': 'farmer', 'label': 'Farmer'},
+    {'id': 'cattle_owner', 'label': 'Dairy / Livestock'},
+    {'id': 'student', 'label': 'Student'},
+    {'id': 'shg_livelihood', 'label': 'SHG / Livelihood'},
+    {'id': 'resident_family', 'label': 'Village Resident'},
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    final resident = ref.read(authProvider).resident;
+    if (resident != null) {
+      if (!resident.fullName.startsWith('Member ')) {
+        _nameController.text = resident.fullName;
+      }
+      _district = resident.district ?? 'Guntur';
+      _villageName = resident.villageName ?? 'Guntur';
+      _selectedLanguage = resident.preferredLanguage;
+    }
+  }
 
   @override
   void dispose() {
-    nameController.dispose();
-    landController.dispose();
+    _nameController.dispose();
+    _landController.dispose();
     super.dispose();
   }
 
-  final List<Map<String, String>> availableRoles = const [
-    {'id': 'farmer', 'label': 'Farmer', 'emoji': '🌾'},
-    {'id': 'cattle_owner', 'label': 'Cattle Owner', 'emoji': '🐄'},
-    {'id': 'student', 'label': 'Student', 'emoji': '🎓'},
-    {'id': 'job_seeker', 'label': 'Job Seeker', 'emoji': '💼'},
-    {'id': 'business_owner', 'label': 'Small Business', 'emoji': '🏪'},
-    {'id': 'shg_livelihood', 'label': 'SHG / Livelihood', 'emoji': '👩'},
-    {'id': 'resident_family', 'label': 'Resident', 'emoji': '👨‍👩‍👧'},
-  ];
-
-  final List<Map<String, String>> soilTypes = const [
-    {'id': 'black', 'label': 'Black Soil'},
-    {'id': 'red', 'label': 'Red Soil'},
-    {'id': 'loamy', 'label': 'Loamy Soil'},
-    {'id': 'clay', 'label': 'Clay Soil'},
-    {'id': 'sandy', 'label': 'Sandy Soil'},
-    {'id': 'unknown', 'label': "I don't know"},
-  ];
-
-  final List<String> waterSources = const [
-    'Borewell',
-    'Canal',
-    'Rainfed',
-    'Tank',
-    'Other',
-  ];
-  final List<String> commonCrops = const [
-    'Soybean',
-    'Cotton',
-    'Paddy / Rice',
-    'Wheat',
-    'Maize',
-    'Chili',
-    'Gram',
-  ];
-
-  void nextStep() async {
-    if (currentStep == 1) {
-      if (nameController.text.trim().isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Please enter your full name')),
-        );
-        return;
-      }
-      setState(() => currentStep = 2);
-    } else if (currentStep == 2) {
-      if (selectedRoles.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Please select at least one role that describes you'),
-          ),
-        );
-        return;
-      }
-      if (selectedRoles.contains('farmer')) {
-        setState(() => currentStep = 3);
-      } else {
-        await _submit();
-      }
-    } else if (currentStep == 3) {
-      await _submit();
+  Future<void> _pickVillage() async {
+    final chosen = await showApVillagePicker(context, initialDistrict: _district);
+    if (chosen != null && mounted) {
+      setState(() {
+        _district = chosen.district;
+        _villageName = chosen.name;
+        _mandal = chosen.mandal;
+        _lat = chosen.latitude;
+        _lon = chosen.longitude;
+        if (chosen.majorCrops.isNotEmpty && _apCrops.contains(chosen.majorCrops.first)) {
+          _selectedCrop = chosen.majorCrops.first;
+        }
+      });
     }
   }
 
-  Future<void> _submit() async {
-    final success =
-        await ref.read(onboardingProvider.notifier).submitOnboarding(
-              fullName: nameController.text.trim(),
-              villageName: selectedVillage,
-              preferredLanguage: selectedLanguage,
-              roles: selectedRoles.toList(),
-              farmLandAcres: double.tryParse(landController.text) ?? 2.5,
-              soilType: selectedSoil,
-              waterSource: selectedWater,
-              mainCrop: selectedCrop,
-            );
-    if (success && mounted) {
-      widget.onOnboardingComplete();
+  Future<void> _completeSetup() async {
+    if (_nameController.text.trim().length < 2) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter your full name.')),
+      );
+      return;
     }
+    setState(() => _isSaving = true);
+    await ref.read(authProvider.notifier).updatePersonalInfo(
+          fullName: _nameController.text.trim(),
+          district: _district,
+          villageName: _villageName,
+          mandal: _mandal,
+          latitude: _lat,
+          longitude: _lon,
+          preferredLanguage: _selectedLanguage,
+          roles: _selectedRoles.isEmpty ? ['farmer'] : _selectedRoles.toList(),
+          primaryCrop: _selectedCrop,
+          landAcres: double.tryParse(_landController.text.trim()) ?? 2.5,
+          waterSource: _selectedWater,
+        );
+    ref.read(voiceProvider.notifier).setLanguage(_selectedLanguage);
+    await Future.wait([
+      ref.read(homeProvider.notifier).fetchHomeDashboard(),
+      ref.read(farmProvider.notifier).fetchMyFarm(),
+      ref.read(villageProvider.notifier).fetchVillageFeed(),
+    ]);
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+    widget.onOnboardingComplete();
   }
 
   @override
   Widget build(BuildContext context) {
-    final onboardingState = ref.watch(onboardingProvider);
-    final totalSteps = selectedRoles.contains('farmer') ? 3 : 2;
-    final progress = (currentStep / totalSteps).clamp(0.0, 1.0);
-
     return Scaffold(
-      backgroundColor: AppColors.backgroundLight,
+      backgroundColor: const Color(0xFFF8F9FA),
       appBar: AppBar(
-        title: Text(
-          'Setup • Step $currentStep of $totalSteps',
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+        title: const Text(
+          'Personalize Your Profile',
+          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
         ),
-        backgroundColor: AppColors.backgroundLight,
+        backgroundColor: Colors.white,
         foregroundColor: AppColors.textPrimary,
-        elevation: 0,
-        leading: currentStep > 1
-            ? IconButton(
-                icon: const Icon(Icons.arrow_back_rounded),
-                onPressed: () => setState(() => currentStep--),
-              )
-            : null,
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Center(
-              child: StoryGuideAppBarButton(
-                screenId: StoryGuideScreenId.onboarding,
-                lang: selectedLanguage,
-              ),
-            ),
-          ),
-        ],
+        elevation: 0.5,
       ),
-      body: SunlitPaperBackdrop(
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 10.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // 3D Sculpted Harvest Progress Rail
-                Container(
-                  height: 10,
-                  padding: const EdgeInsets.all(2),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceMuted,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppColors.warmBorder),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: LinearProgressIndicator(
-                      value: progress,
-                      backgroundColor: Colors.transparent,
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        AppColors.primaryGreen,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: const Color(0xFFE5E7EB)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Set Your Andhra Pradesh Village & Farm',
+                      style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'This ensures accurate live weather, local AP schemes, and crop advice.',
+                      style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                    ),
+                    const SizedBox(height: 18),
+                    TextField(
+                      controller: _nameController,
+                      decoration: InputDecoration(
+                        labelText: 'Your Full Name *',
+                        hintText: 'Enter your name',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                Expanded(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Contextual Animated Raju & Lakshmi Step Companion!
-                        StoryCompanionBanner(
-                          screenId: StoryGuideScreenId.onboarding,
-                          initialLang: selectedLanguage,
-                          initialStepIndex: currentStep - 1,
+                    const SizedBox(height: 14),
+                    InkWell(
+                      onTap: _pickVillage,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF3F8F5),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.primaryGreen.withOpacity(0.4)),
                         ),
-                        const SizedBox(height: 16),
-                        _buildCurrentStepView(onboardingState),
-                        const SizedBox(height: 12),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.location_on_rounded, color: AppColors.primaryGreen),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Andhra Pradesh Village (26 Districts)',
+                                    style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                                  ),
+                                  Text(
+                                    '$_villageName, $_district',
+                                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Text('Change', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.primaryGreen)),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text('Preferred Language', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ChoiceChip(
+                          label: const Text('English (Default)'),
+                          selected: _selectedLanguage == 'en',
+                          selectedColor: const Color(0xFFE9F6EE),
+                          onSelected: (_) => setState(() => _selectedLanguage = 'en'),
+                        ),
+                        ChoiceChip(
+                          label: const Text('Telugu (తెలుగు)'),
+                          selected: _selectedLanguage == 'te',
+                          selectedColor: const Color(0xFFE9F6EE),
+                          onSelected: (_) => setState(() => _selectedLanguage = 'te'),
+                        ),
+                        ChoiceChip(
+                          label: const Text('Hindi (हिन्दी)'),
+                          selected: _selectedLanguage == 'hi',
+                          selectedColor: const Color(0xFFE9F6EE),
+                          onSelected: (_) => setState(() => _selectedLanguage = 'hi'),
+                        ),
                       ],
                     ),
-                  ),
+                    const SizedBox(height: 14),
+                    const Text('Your Roles', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: _roles.map((r) {
+                        final active = _selectedRoles.contains(r['id']);
+                        return FilterChip(
+                          label: Text(r['label']!),
+                          selected: active,
+                          selectedColor: const Color(0xFFE9F6EE),
+                          onSelected: (v) {
+                            setState(() {
+                              if (v) {
+                                _selectedRoles.add(r['id']!);
+                              } else {
+                                _selectedRoles.remove(r['id']!);
+                              }
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            value: _selectedCrop,
+                            isExpanded: true,
+                            decoration: InputDecoration(
+                              labelText: 'Primary Crop',
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            items: _apCrops.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+                            onChanged: (v) {
+                              if (v != null) setState(() => _selectedCrop = v);
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextField(
+                            controller: _landController,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            decoration: InputDecoration(
+                              labelText: 'Acres',
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      value: _selectedWater,
+                      decoration: InputDecoration(
+                        labelText: 'Water Source',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      items: const ['borewell', 'canal', 'drip', 'rainfed', 'tank']
+                          .map((w) => DropdownMenuItem(
+                                value: w,
+                                child: Text('${w[0].toUpperCase()}${w.substring(1)}'),
+                              ))
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) setState(() => _selectedWater = v);
+                      },
+                    ),
+                    const SizedBox(height: 20),
+                    StitchButton(
+                      text: 'Save & Open Dashboard',
+                      icon: Icons.check_circle_outline_rounded,
+                      isLoading: _isSaving,
+                      onPressed: _isSaving ? null : _completeSetup,
+                    ),
+                  ],
                 ),
-
-                const SizedBox(height: 10),
-                StitchButton(
-                  text: currentStep == 3 ||
-                          (!selectedRoles.contains('farmer') &&
-                              currentStep == 2)
-                      ? 'Complete & Open VillageNova →'
-                      : 'Next Step →',
-                  icon: currentStep == 3
-                      ? Icons.check_circle_rounded
-                      : Icons.arrow_forward_rounded,
-                  isLoading: onboardingState.isSubmitting,
-                  onPressed: onboardingState.isSubmitting ? null : nextStep,
-                ),
-                const SizedBox(height: 6),
-              ],
+              ),
             ),
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildCurrentStepView(OnboardingState onboardingState) {
-    if (currentStep == 1) {
-      final villageOptions =
-          onboardingState.availableVillages.contains(selectedVillage)
-              ? onboardingState.availableVillages
-              : [selectedVillage, ...onboardingState.availableVillages];
-
-      return Depth3DCard(
-        padding: const EdgeInsets.all(18),
-        borderRadius: 22,
-        lipDepth: 4.5,
-        enableHoverTilt: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Where do you live?',
-              style: TextStyle(
-                fontSize: 21,
-                fontWeight: FontWeight.w900,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'We personalize weather, mandi rates & panchayat updates for your village.',
-              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 18),
-            TextField(
-              controller: nameController,
-              decoration: const InputDecoration(labelText: 'Your Full Name'),
-            ),
-            const SizedBox(height: 14),
-            DropdownButtonFormField<String>(
-              value: selectedVillage,
-              decoration: const InputDecoration(labelText: 'Select Village'),
-              items: villageOptions
-                  .map((v) => DropdownMenuItem(value: v, child: Text(v)))
-                  .toList(),
-              onChanged: (val) {
-                if (val != null) setState(() => selectedVillage = val);
-              },
-            ),
-            const SizedBox(height: 18),
-            const Text(
-              'Preferred Language',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _buildLanguageOption('te', 'తెలుగు (Telugu)'),
-                _buildLanguageOption('hi', 'हिन्दी (Hindi)'),
-                _buildLanguageOption('en', 'English'),
-              ],
-            ),
-          ],
-        ),
-      );
-    } else if (currentStep == 2) {
-      return Depth3DCard(
-        padding: const EdgeInsets.all(18),
-        borderRadius: 22,
-        lipDepth: 4.5,
-        enableHoverTilt: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'What describes you?',
-              style: TextStyle(
-                fontSize: 21,
-                fontWeight: FontWeight.w900,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Select all that apply. Your dashboard adapts around your family\'s needs.',
-              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: availableRoles.map((role) {
-                final isSelected = selectedRoles.contains(role['id']);
-                return StitchSelectableChip(
-                  label: role['label']!,
-                  emoji: role['emoji'],
-                  isSelected: isSelected,
-                  onSelected: () {
-                    setState(() {
-                      if (isSelected) {
-                        selectedRoles.remove(role['id']);
-                      } else {
-                        selectedRoles.add(role['id']!);
-                      }
-                    });
-                  },
-                );
-              }).toList(),
-            ),
-          ],
-        ),
-      );
-    } else {
-      return Depth3DCard(
-        padding: const EdgeInsets.all(18),
-        borderRadius: 22,
-        lipDepth: 4.5,
-        enableHoverTilt: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Tell us about your farm',
-              style: TextStyle(
-                fontSize: 21,
-                fontWeight: FontWeight.w900,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Raju uses this to tailor crop stages, irrigation & fertilizer advice.',
-              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: landController,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                labelText: 'Total Farm Land (Acres)',
-                suffixText: 'Acres',
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'What soil do you have?',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: soilTypes.map((soil) {
-                final isSelected = selectedSoil == soil['id'];
-                return StitchSelectableChip(
-                  label: soil['label']!,
-                  isSelected: isSelected,
-                  onSelected: () => setState(() => selectedSoil = soil['id']!),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 16),
-            DropdownButtonFormField<String>(
-              value: selectedWater,
-              decoration:
-                  const InputDecoration(labelText: 'Primary Water Source'),
-              items: waterSources
-                  .map(
-                    (w) => DropdownMenuItem(
-                      value: w.toLowerCase(),
-                      child: Text(w),
-                    ),
-                  )
-                  .toList(),
-              onChanged: (val) {
-                if (val != null) setState(() => selectedWater = val);
-              },
-            ),
-            const SizedBox(height: 14),
-            DropdownButtonFormField<String>(
-              value: selectedCrop,
-              decoration: const InputDecoration(labelText: 'Current Main Crop'),
-              items: commonCrops
-                  .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                  .toList(),
-              onChanged: (val) {
-                if (val != null) setState(() => selectedCrop = val);
-              },
-            ),
-            const SizedBox(height: 16),
-            StitchCard(
-              variant: StitchCardVariant.green,
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                children: [
-                  const Tactile3DIconTile(
-                    icon: Icons.eco_rounded,
-                    size: 36,
-                    iconSize: 19,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Ready! Sowing schedule will start for the active $selectedCrop season.',
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primaryGreenDark,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-  }
-
-  Widget _buildLanguageOption(String code, String label) {
-    final isSelected = selectedLanguage == code;
-    return StitchSelectableChip(
-      label: label,
-      isSelected: isSelected,
-      onSelected: () => setState(() => selectedLanguage = code),
     );
   }
 }

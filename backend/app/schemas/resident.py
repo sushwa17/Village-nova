@@ -11,6 +11,11 @@ class VillageOut(BaseModel):
     district: str
     state: str
     pincode: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    soil_type: Optional[str] = None
+    major_crops: List[str] = Field(default_factory=list)
+    apmc_mandi: Optional[str] = None
 
     class Config:
         from_attributes = True

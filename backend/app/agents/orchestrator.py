@@ -33,7 +33,7 @@ class SourceCitation(BaseModel):
 
 
 MAX_RECOMMENDATION_WORDS = 50
-GEMINI_CALL_TIMEOUT_SECONDS = 4.0
+GEMINI_CALL_TIMEOUT_SECONDS = 9.0
 
 
 def enforce_farmer_brevity(text: str, max_words: int = MAX_RECOMMENDATION_WORDS) -> str:
@@ -113,7 +113,7 @@ class AIOrchestrator:
     2. Fallback: High-precision regional agronomy & rural intelligence engine grounded in official advisories.
     """
 
-    def __init__(self, api_key: str = settings.GEMINI_API_KEY, model_name: str = "gemini-3.8-flash"):
+    def __init__(self, api_key: str = settings.GEMINI_API_KEY, model_name: str = settings.GEMINI_MODEL):
         self.api_key = api_key
         self.model_name = model_name
         self._genai_client = None
@@ -123,7 +123,7 @@ class AIOrchestrator:
         if not self._genai_client and self.api_key and not self.api_key.startswith("placeholder"):
             try:
                 from google import genai
-                self._genai_client = genai.Client(api_key=self.api_key, http_options={"timeout": 3500})
+                self._genai_client = genai.Client(api_key=self.api_key, http_options={"timeout": 8500})
             except Exception as e:
                 logger.warning(f"Could not initialize GenAI client: {e}")
         return self._genai_client
@@ -280,24 +280,26 @@ class AIOrchestrator:
         user_message: str,
         model_override: Optional[str] = None,
     ) -> Optional[AskResponsePayload]:
-        """Synchronous Gemini caller executed within thread executor with semantic knowledge grounding."""
+        """Synchronous Gemini caller executed within thread executor with AP RAG knowledge grounding."""
         client = self._get_client()
         if not client:
             return None
 
         crop = resident_context.get("crop", {})
-        crop_name = crop.get("crop_name", "Soybean")
+        crop_name = crop.get("crop_name", "Paddy")
         crop_stage = crop.get("current_stage", "vegetative")
-        village = resident_context.get("village", "Ananthagiri")
-        mandal = resident_context.get("district", "Vikarabad")
-        weather = resident_context.get("weather_advisory", "Rain forecast at 6:00 PM")
+        village = resident_context.get("village", "Guntur")
+        district = resident_context.get("district", "Guntur")
+        state_name = resident_context.get("state", "Andhra Pradesh")
+        lang = (resident_context.get("language") or "en").lower()
+        weather = resident_context.get("weather_advisory", "Live weather available via Open-Meteo")
 
-        # Retrieve relevant grounded knowledge chunks
-        grounded_chunks = knowledge_service.search(query=user_message, top_k=2)
+        # Retrieve top-3 grounded Andhra Pradesh & ICAR knowledge chunks
+        grounded_chunks = knowledge_service.search(query=user_message, top_k=3)
         grounding_context_text = "\n\n".join([
             f"- [{c.authority}] {c.document_title}: {c.chunk_text} (Source: {c.official_url})"
             for c in grounded_chunks
-        ]) or "Standard Telangana Department of Agriculture Kharif 2026 Package of Practices"
+        ]) or "ANGRAU (Lam, Guntur), Dr. YSRHU, SVVU Tirupati & Government of Andhra Pradesh 2026 Guidelines"
 
         task_progress = resident_context.get("task_progress", {})
         pending_actions = task_progress.get("pending_actions", [])
@@ -307,38 +309,50 @@ class AIOrchestrator:
             f"actions completed ({task_progress.get('progress_percentage', 33)}%)"
         )
 
+        lang_instruction = (
+            "Respond primarily in clear, simple English."
+            if lang == "en"
+            else f"Respond in user's preferred language ({lang}), prioritizing English clarity for technical dosages/names."
+        )
+
         system_instruction = f"""
-You are VillageNova AI Companion (గ్రామీణ డిజిటల్ తోడు), an autonomous rural assistant in Telangana.
+You are VillageNova AI, an expert rural companion for Andhra Pradesh, India (all 26 districts).
 Resident Context:
-- Name: {resident_context.get('resident_name', 'Ravi')}
-- Location: {village}, {mandal}
+- Name: {resident_context.get('resident_name', 'Member')}
+- Location: {village}, {district} District, {state_name}
 - Primary Crop: {crop_name} (Stage: {crop_stage})
-- Weather: {weather}
+- Farm: {resident_context.get('farm', {}).get('land_acres', 2.5)} acres, Soil: {resident_context.get('farm', {}).get('soil_type', 'Loam')}, Water: {resident_context.get('farm', {}).get('water_source', 'Borewell')}
+- LIVE Weather Right Now: {weather}
 - Weekly Progress: {progress_line}
 - Pending Today Actions: {pending_actions}
 - Recent Farm Activities: {recent_activities[:2]}
 
-Verified Official Grounding Context:
+Verified Andhra Pradesh & ICAR Grounding Context:
 {grounding_context_text}
 
-Guidelines:
-1. Provide a crisp, farmer-friendly recommendation strictly UNDER 50 WORDS (1–2 short sentences) in English, Telugu, or Hindi matching user language.
-2. Adhere strictly to the Grounding Context to eliminate hallucinations.
-3. Generate 2 to 4 actionable items with action_type (e.g., view_mandi, inspect_leaves, check_soil, check_scheme, photo_observation).
-4. Include clear 'why_advisory' explanation and cite official university/government sources with exact official_url.
-5. Output strictly valid JSON matching the AskResponsePayload schema.
+Strict Rules:
+1. Answer the EXACT question the user asked — NEVER repeat generic templates or invent fake weather.
+2. {lang_instruction}
+3. Keep `message` crisp, specific, and strictly UNDER 48 WORDS (1–2 complete sentences with concrete dosages, figures, or steps).
+4. Return ONLY valid JSON with keys:
+   {{
+     "message": "Direct specific answer under 48 words",
+     "actions": [{{"id": "a1", "title": "Short actionable button", "action_type": "check_soil|inspect_leaves|photo_observation|view_mandi|check_scheme|view_bulletin", "payload": {{}}}}],
+     "why_advisory": "1-sentence rationale citing live weather or university protocol",
+     "sources": [{{"title": "Official source title", "source_type": "university_advisory|govt_gazette|weather_api|mandi_feed", "timestamp": "2026", "url": "https://..."}}],
+     "follow_up_questions": ["Follow-up 1", "Follow-up 2"]
+   }}
 """
 
-        prompt = f"User query: {user_message}\nGenerate JSON response:"
+        prompt = f"Resident question: {user_message}\nReturn JSON:"
 
         try:
             from google.genai import types
             config = types.GenerateContentConfig(
                 response_mime_type="application/json",
-                response_schema=AskResponsePayload,
                 system_instruction=system_instruction,
-                temperature=0.2,
-                top_p=0.85,
+                temperature=0.25,
+                top_p=0.9,
             )
             res = client.models.generate_content(
                 model=model_override or self.model_name,
@@ -346,10 +360,51 @@ Guidelines:
                 config=config,
             )
             if res.text:
-                data = json.loads(res.text)
-                return AskResponsePayload(**data)
+                raw_txt = res.text.strip()
+                if raw_txt.startswith("```"):
+                    raw_txt = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_txt, flags=re.S)
+                data = json.loads(raw_txt)
+                actions_clean: List[ActionItem] = []
+                for idx, a in enumerate((data.get("actions") or [])[:4]):
+                    if isinstance(a, dict) and a.get("title"):
+                        actions_clean.append(
+                            ActionItem(
+                                id=str(a.get("id") or f"gem_act_{idx + 1}"),
+                                title=str(a["title"]),
+                                action_type=str(a.get("action_type") or "check_soil"),
+                                payload=a.get("payload") if isinstance(a.get("payload"), dict) else {},
+                            )
+                        )
+                sources_clean: List[SourceCitation] = []
+                for s in (data.get("sources") or [])[:3]:
+                    if isinstance(s, dict) and s.get("title"):
+                        sources_clean.append(
+                            SourceCitation(
+                                title=str(s["title"]),
+                                source_type=str(s.get("source_type") or "university_advisory"),
+                                timestamp=str(s.get("timestamp") or "2026"),
+                                url=s.get("url"),
+                            )
+                        )
+                if not sources_clean and grounded_chunks:
+                    top = grounded_chunks[0]
+                    sources_clean.append(
+                        SourceCitation(
+                            title=top.document_title,
+                            source_type="university_advisory",
+                            timestamp=top.published_date,
+                            url=top.official_url,
+                        )
+                    )
+                return AskResponsePayload(
+                    message=str(data.get("message") or "").strip(),
+                    actions=actions_clean,
+                    why_advisory=str(data.get("why_advisory") or "") or None,
+                    sources=sources_clean,
+                    follow_up_questions=[str(q) for q in (data.get("follow_up_questions") or [])[:3] if q],
+                )
         except Exception as err:
-            logger.debug(f"Gemini generation exception: {err}")
+            logger.warning(f"Gemini generation exception ({model_override or self.model_name}): {err}")
             return None
 
     def _fallback_rule_engine(
@@ -426,53 +481,71 @@ Guidelines:
                 ]
             )
 
-        # 2. Weather & Rainfall Advice
-        if any(w in query for w in ["weather", "rain", "forecast", "cloud", "spray", "వర్షం", "వాతావరణం"]):
+        # 2. Live Weather & Rainfall Advice (Uses REAL Open-Meteo village weather!)
+        if any(w in query for w in ["weather", "rain", "forecast", "cloud", "spray", "temperature", "humidity", "wind", "వర్షం", "వాతావరణం"]):
+            district = resident_context.get("district", "Andhra Pradesh")
+            w_live = resident_context.get("weather") or {}
+            temp_c = w_live.get("temp_c")
+            cond = w_live.get("condition", "Partly Cloudy")
+            hum = w_live.get("humidity_pct", 65)
+            wind_kmh = w_live.get("wind_speed_kmh", 10.0)
+            rain_prob = w_live.get("rain_prob_pct", 0)
+            rain_mm = w_live.get("rainfall_mm", 0.0)
+            spray_act = str(w_live.get("spray_action", "SPRAY_ALLOWED")).replace("_", " ").title()
+            best_win = w_live.get("best_spray_window", "Early Morning 6:00 AM - 9:30 AM")
+
             citations = [
                 SourceCitation(
-                    title="Open-Meteo Rural Grid & IMD Hyderabad Regional Centre",
+                    title=f"Open-Meteo Live Grid & IMD Amaravati ({district})",
                     source_type="weather_api",
-                    timestamp="Updated 30 mins ago",
-                    url="https://mausam.imd.gov.in/agromet"
+                    timestamp="Live Forecast",
+                    url="https://mausam.imd.gov.in/agromet",
                 )
             ]
             if grounded_chunks:
                 top_chunk = grounded_chunks[0]
-                citations.append(SourceCitation(
-                    title=top_chunk.document_title,
-                    source_type="university_advisory",
-                    timestamp=top_chunk.published_date,
-                    url=top_chunk.official_url
-                ))
+                citations.append(
+                    SourceCitation(
+                        title=top_chunk.document_title,
+                        source_type="university_advisory",
+                        timestamp=top_chunk.published_date,
+                        url=top_chunk.official_url,
+                    )
+                )
+
+            if temp_c is not None:
+                msg = (
+                    f"Live weather in {village}, {district}: {temp_c:.1f}°C ({cond}), "
+                    f"humidity {hum}%, wind {wind_kmh:.1f} km/h, rain {rain_prob}% ({rain_mm:.1f} mm). "
+                    f"Spray status: {spray_act} — best window {best_win}."
+                )
+                why_text = w_live.get("advisory") or f"Computed live from Open-Meteo coordinates for {village}, {district}."
+            else:
+                msg = f"Live weather forecast for {village}, {district}: check rainfall and wind before spraying ({best_win})."
+                why_text = "IMD recommends a 3–4 hour rain-free drying window and wind speed below 15 km/h."
 
             return AskResponsePayload(
-                message=f"Hyperlocal weather forecast for {village}: Heavy rain (14 mm) is forecast today at 6:00 PM with 85% probability.",
+                message=msg,
                 actions=[
                     ActionItem(
                         id="weather_1",
-                        title="⛔ Hold evening chemical/fertilizer spraying",
+                        title=f"Spray Status: {spray_act} ({best_win})",
                         action_type="check_soil",
-                        payload={"advice": "spray_hold"}
+                        payload={"advice": "spray_window", "village": village},
                     ),
                     ActionItem(
                         id="weather_2",
-                        title="💧 Ensure proper drainage in furrow rows",
+                        title=f"Check {crop_name} soil moisture in {village}",
                         action_type="check_soil",
-                        payload={"advice": "drainage"}
-                    ),
-                    ActionItem(
-                        id="weather_3",
-                        title="📡 View hourly radar for Vikarabad Mandal",
-                        action_type="check_soil",
-                        payload={"radar": "open_meteo"}
+                        payload={"advice": "moisture", "crop": crop_name},
                     ),
                 ],
-                why_advisory="Spraying before a 14mm rainstorm causes immediate chemical runoff into groundwater, wasting inputs and reducing efficacy.",
+                why_advisory=why_text,
                 sources=citations,
                 follow_up_questions=[
-                    "When is the next safe window to spray pesticides?",
-                    "How does this rainfall affect Day 42 Soybean?"
-                ]
+                    f"When is the safest spray window in {village}?",
+                    f"How does {cond.lower()} weather affect my {crop_name} crop?",
+                ],
             )
 
         # 3. Pest / Leaf Doctor Query
@@ -1045,23 +1118,128 @@ Guidelines:
                 ],
             )
 
-        # 6. Default Agronomy & Daily Farm Stage Advice (Context & Progress Aware)
+        # 5b. Greetings / Identity / Capabilities
+        cleaned_words = re.findall(r"[a-z]+", query)
+        if cleaned_words and len(cleaned_words) <= 5 and any(
+            w in ("hi", "hello", "hey", "namaste", "namaskaram", "morning", "afternoon", "evening", "help")
+            for w in cleaned_words
+        ) and not any(w in query for w in ("today", "farm", "crop", "scheme", "weather", "mandi")):
+            district = resident_context.get("district", "Andhra Pradesh")
+            return AskResponsePayload(
+                message=(
+                    f"Hello {resident_name}! I am VillageNova AI for {village}, {district}. "
+                    f"Ask me about live weather, {crop_name} care, Leaf Doctor, AP schemes, mandi prices, dairy, or scholarships."
+                ),
+                actions=[
+                    ActionItem(
+                        id="greet_weather",
+                        title=f"Check live weather in {village}",
+                        action_type="check_soil",
+                        payload={"village": village},
+                    ),
+                    ActionItem(
+                        id="greet_leaf",
+                        title="Open Leaf Doctor photo scan",
+                        action_type="photo_observation",
+                        payload={"crop": crop_name},
+                    ),
+                    ActionItem(
+                        id="greet_scheme",
+                        title="Check Andhra Pradesh eligible schemes",
+                        action_type="check_scheme",
+                        payload={"village": village},
+                    ),
+                ],
+                why_advisory=f"Personalized for {resident_name}'s {crop_name} profile in {village}, {district}.",
+                sources=[
+                    SourceCitation(
+                        title="VillageNova Andhra Pradesh Rural Intelligence Hub",
+                        source_type="university_advisory",
+                        timestamp="Live 2026",
+                        url="https://angrau.ac.in",
+                    )
+                ],
+                follow_up_questions=[
+                    f"What is the live weather in {village} right now?",
+                    f"Best fertilizer schedule for {crop_name}?",
+                ],
+            )
+
+        # 5c. Trained Andhra Pradesh Knowledge-Grounded Q&A Synthesis
+        # Prevents generic repetitive fallbacks: answers specific questions on Paddy, Chilli, Groundnut,
+        # Tomato, Banana, Mango, Maize, Sugarcane, Pulses, Coconut, Aquaculture, Soil/NPK, Drip/APMIP,
+        # APCNF Organic, and AP Welfare directly from trained ANGRAU/YSRHU/SVVU chunks!
+        is_daily_plan_query = any(
+            phrase in query
+            for phrase in ("what should i do today", "today's tasks", "daily plan", "what to do on my farm", "my farm today")
+        )
+        if not is_daily_plan_query and grounded_chunks and grounded_chunks[0].similarity_score >= 0.28:
+            top = grounded_chunks[0]
+            sentences = re.split(r"(?<=[.!?])\s+", top.chunk_text.strip())
+            concise_answer = " ".join(sentences[:2]) if len(sentences) >= 2 else top.chunk_text.strip()
+            return AskResponsePayload(
+                message=concise_answer,
+                actions=[
+                    ActionItem(
+                        id="kb_act_1",
+                        title=f"Log {crop_name} field action in My Farm",
+                        action_type="check_soil",
+                        payload={"topic": top.domain, "crop": crop_name},
+                    ),
+                    ActionItem(
+                        id="kb_act_2",
+                        title="Scan leaf photo with Leaf Doctor",
+                        action_type="photo_observation",
+                        payload={"crop": crop_name},
+                    ),
+                    ActionItem(
+                        id="kb_act_3",
+                        title="Check AP schemes & subsidies",
+                        action_type="check_scheme",
+                        payload={"village": village},
+                    ),
+                ],
+                why_advisory=f"Grounded in {top.document_title} ({top.authority}) for {village}, {resident_context.get('district', 'AP')}.",
+                sources=[
+                    SourceCitation(
+                        title=c.document_title,
+                        source_type="govt_gazette" if c.domain == "schemes" else "university_advisory",
+                        timestamp=c.published_date,
+                        url=c.official_url,
+                    )
+                    for c in grounded_chunks[:2]
+                ],
+                follow_up_questions=[
+                    f"What is the live spray window in {village} today?",
+                    f"Show matching AP schemes for {crop_name} farmers.",
+                ],
+            )
+
+        # 6. Default Agronomy & Daily Farm Stage Advice (Personalized to Member's AP Village, Crop & LIVE Weather)
+        district = resident_context.get("district", "Andhra Pradesh")
+        w_live = resident_context.get("weather") or {}
+        live_temp = w_live.get("temp_c")
+        live_cond = w_live.get("condition", "current weather")
+        live_spray = w_live.get("best_spray_window", "early morning")
+
         citations = [
             SourceCitation(
-                title="PJTSAU Hyderabad & Vikarabad District Agronomy Portal",
+                title=f"ANGRAU & {district} District Agronomy Extension Portal",
                 source_type="university_advisory",
-                timestamp="Kharif 2026 Bulletin",
-                url="https://pjtsau.edu.in/agronomy/soybean-kharif-2026"
+                timestamp="2026 Extension Advisory",
+                url="https://angrau.ac.in",
             )
         ]
         if grounded_chunks:
             top_chunk = grounded_chunks[0]
-            citations.append(SourceCitation(
-                title=top_chunk.document_title,
-                source_type="university_advisory",
-                timestamp=top_chunk.published_date,
-                url=top_chunk.official_url
-            ))
+            citations.append(
+                SourceCitation(
+                    title=top_chunk.document_title,
+                    source_type="university_advisory",
+                    timestamp=top_chunk.published_date,
+                    url=top_chunk.official_url,
+                )
+            )
 
         task_progress = resident_context.get("task_progress", {})
         done_cnt = task_progress.get("completed_tasks", 1)
@@ -1076,58 +1254,59 @@ Guidelines:
             actions.append(
                 ActionItem(
                     id="act_1",
-                    title="💧 Check soil moisture ahead of 6:00 PM rain",
+                    title=f"Check {crop_name} soil moisture ({live_cond})",
                     action_type="check_soil",
-                    payload={"crop": crop_name, "stage": crop_stage}
+                    payload={"crop": crop_name, "stage": crop_stage},
                 )
             )
         actions.append(
             ActionItem(
                 id="act_2",
-                title="🌱 Inspect canopy & lower leaves for whitefly / branching",
+                title=f"Inspect {crop_name} leaves for pests or spots",
                 action_type="inspect_leaves",
-                payload={"inspection": "branching"}
+                payload={"inspection": "canopy"},
             )
         )
         actions.append(
             ActionItem(
                 id="act_3",
-                title="📷 Record weekly crop observation photo",
+                title=f"Scan a {crop_name} leaf with Leaf Doctor",
                 action_type="photo_observation",
-                payload={"category": "growth_log"}
+                payload={"category": "growth_log"},
             )
         )
         if moisture_logged:
             actions.append(
                 ActionItem(
                     id="act_mandi",
-                    title=f"🌾 Check live {crop_name} Vikarabad Mandi rates",
+                    title=f"Check live {crop_name} mandi rates near {district}",
                     action_type="view_mandi",
-                    payload={"commodity": crop_name, "market": "Vikarabad"}
+                    payload={"commodity": crop_name, "market": district},
                 )
             )
 
+        weather_snippet = f"{live_temp:.1f}°C ({live_cond})" if live_temp is not None else live_cond
         if moisture_logged:
             latest_desc = recent_activities[0]["description"] if recent_activities else "Soil moisture check recorded"
             greeting_msg = (
-                f"Great progress {resident_name}! You have completed {done_cnt} of {total_cnt} weekly actions ({pct}%) "
-                f"— latest logged: '{latest_desc}'. For Day 42 {crop_name} ({crop_stage.capitalize()}), your next priorities in {village}:"
+                f"Great progress {resident_name}! {done_cnt}/{total_cnt} actions ({pct}%) done "
+                f"(latest: '{latest_desc}'). In {village} ({weather_snippet}), focus on {crop_name} scouting next."
             )
         else:
             greeting_msg = (
-                f"Namaskaram {resident_name}! Your {crop_name} crop is at Day 42 ({crop_stage.capitalize()} Stage) "
-                f"with {done_cnt}/{total_cnt} weekly actions ({pct}%) done. Here is your prioritized field guide in {village}:"
+                f"Hello {resident_name}! In {village}, {district} ({weather_snippet}), "
+                f"your {crop_name} ({crop_stage.capitalize()} stage) has {done_cnt}/{total_cnt} tasks ({pct}%) done. Best spray window: {live_spray}."
             )
 
         return AskResponsePayload(
             message=greeting_msg,
             actions=actions,
-            why_advisory="Day 42 is the vegetative branching window. Checking soil moisture before evening rainfall prevents waterlogging and supports root nodulation.",
+            why_advisory=w_live.get("advisory") or f"Tailored for {crop_name} in {village}, {district} using live weather.",
             sources=citations,
             follow_up_questions=[
-                "Would you like to check today's Vikarabad Mandi rates for soybean?",
-                "Do you want to log a farm activity or expense?"
-            ]
+                f"What fertilizer should I apply to {crop_name}?",
+                f"Which Andhra Pradesh schemes match my {village} farm?",
+            ],
         )
 
 

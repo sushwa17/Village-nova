@@ -5,6 +5,7 @@
 *.pem
 *.key
 .mcp.json
+backend/.villagenova_accounts.json
 
 # Python
 __pycache__/
